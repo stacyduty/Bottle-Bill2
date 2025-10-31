@@ -59,7 +59,9 @@ const userFormSchema = z.object({
   firstName: z.string().min(1),
   lastName: z.string().min(1),
   role: z.enum(["rc_owner", "rc_manager", "rc_buyer", "rc_cashier"]),
-  managerPin: z.string().length(4).optional(),
+  managerPin: z.string().refine(val => !val || val.length === 4, {
+    message: "Manager PIN must be exactly 4 digits if provided"
+  }).optional(),
   hasCashDrawerAccess: z.boolean(),
 });
 
