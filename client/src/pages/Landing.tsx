@@ -68,7 +68,7 @@ export default function Landing() {
           <h2 className="text-5xl md:text-6xl font-black text-white mb-6 font-['Poppins']">
             CalRecycle-Compliant
             <br />
-            <span className="text-yellow-400">Recycling Center Management</span>
+            <span className="text-yellow-400">Recycling Center</span>
           </h2>
           <p className="text-xl text-white/80 mb-8 max-w-2xl mx-auto">
             Mobile-first app with offline mode designed for California beverage container recycling centers. 
