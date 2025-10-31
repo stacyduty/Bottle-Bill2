@@ -2,28 +2,28 @@ import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useTranslation } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
-import { Card, CardHeader, CardContent, CardFooter } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Card } from "@/components/ui/card";
 import { BarcodeScanner, type CADriverLicense } from "@/components/BarcodeScanner";
 import { SignatureCanvas } from "@/components/SignatureCanvas";
-import { Camera, Plus, Trash2, Lock } from "lucide-react";
+import { Camera, Plus, Trash2, ChevronLeft, Check } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
-import type { Material } from "@shared/schema";
+import type { Material, TicketLine as DBTicketLine } from "@shared/schema";
+import { NumberPad } from "@/components/buyer-station/NumberPad";
+import { MaterialGroupButton } from "@/components/buyer-station/MaterialGroupButton";
+import { MaterialProductButton } from "@/components/buyer-station/MaterialProductButton";
+import { LineItemCard } from "@/components/buyer-station/LineItemCard";
+import { getAllMaterialGroups, type MaterialGroup } from "@/lib/materialGroups";
 
-interface TicketLine {
+interface LocalTicketLine {
   id: string;
   materialId: string;
-  materialCode: string;
-  materialName: string;
+  material: Material;
   grossWeight: number;
   tareWeight: number;
   netWeight: number;
   smallContainers: number;
   largeContainers: number;
-  rate: number;
   scrapAmount: number;
   containerAmount: number;
   totalAmount: number;
@@ -33,22 +33,29 @@ interface CustomerInfo extends CADriverLicense {
   id?: string;
 }
 
+type EntryStep = "selectGroup" | "selectProduct" | "enterGross" | "enterTare" | "complete";
+
 export default function BuyerStation() {
   const { t } = useTranslation();
   const { toast } = useToast();
+  
+  // Scanner state
   const [showScanner, setShowScanner] = useState(false);
   const [customer, setCustomer] = useState<CustomerInfo | null>(null);
-  const [lines, setLines] = useState<TicketLine[]>([]);
-  const [currentLine, setCurrentLine] = useState({
-    materialCode: "",
-    grossWeight: "",
-    tareWeight: "",
-    smallContainers: "0",
-    largeContainers: "0",
-  });
+  
+  // Ticket state
+  const [lines, setLines] = useState<LocalTicketLine[]>([]);
   const [signature, setSignature] = useState<string>("");
+  const [showSignature, setShowSignature] = useState(false);
+  
+  // Material selection flow state
+  const [currentStep, setCurrentStep] = useState<EntryStep>("selectGroup");
+  const [selectedGroup, setSelectedGroup] = useState<MaterialGroup | null>(null);
+  const [selectedMaterial, setSelectedMaterial] = useState<Material | null>(null);
+  const [grossWeight, setGrossWeight] = useState("");
+  const [tareWeight, setTareWeight] = useState("");
 
-  // Fetch real materials from API
+  // Fetch materials
   const { data: materials = [], isLoading: materialsLoading } = useQuery<Material[]>({
     queryKey: ["/api/materials"],
   });
@@ -61,7 +68,7 @@ export default function BuyerStation() {
     },
   });
 
-  // Create ticket mutation
+  // Park ticket mutation
   const parkTicketMutation = useMutation({
     mutationFn: async (ticketData: any) => {
       const res = await apiRequest("POST", "/api/tickets/park", ticketData);
@@ -71,6 +78,9 @@ export default function BuyerStation() {
       queryClient.invalidateQueries({ queryKey: ["/api/tickets/parked"] });
     },
   });
+
+  // Get material groups
+  const materialGroups = getAllMaterialGroups(materials, true);
 
   const handleScanComplete = async (data: CADriverLicense) => {
     try {
@@ -89,61 +99,76 @@ export default function BuyerStation() {
     }
   };
 
-  const calculateNet = () => {
-    const gross = parseFloat(currentLine.grossWeight) || 0;
-    const tare = parseFloat(currentLine.tareWeight) || 0;
-    return Math.max(0, gross - tare).toFixed(2);
+  const handleGroupSelect = (group: MaterialGroup) => {
+    setSelectedGroup(group);
+    setCurrentStep("selectProduct");
   };
 
-  const addLine = () => {
-    if (!currentLine.materialCode || !currentLine.grossWeight || !currentLine.tareWeight) {
+  const handleProductSelect = (material: Material) => {
+    setSelectedMaterial(material);
+    setCurrentStep("enterGross");
+  };
+
+  const handleGrossEnter = () => {
+    if (!grossWeight) return;
+    setCurrentStep("enterTare");
+  };
+
+  const handleTareEnter = () => {
+    if (!tareWeight) return;
+    addLineItem();
+  };
+
+  const addLineItem = () => {
+    if (!selectedMaterial || !grossWeight || !tareWeight) return;
+
+    const gross = parseFloat(grossWeight);
+    const tareVal = parseFloat(tareWeight);
+    const net = gross - tareVal;
+
+    if (net <= 0) {
       toast({
-        title: "Missing Information",
-        description: "Please fill in all required fields",
+        title: "Invalid Weight",
+        description: "Net weight must be positive",
         variant: "destructive",
       });
+      resetFlow();
       return;
     }
 
-    const material = materials.find(m => m.code === currentLine.materialCode);
-    if (!material) return;
-
-    const gross = parseFloat(currentLine.grossWeight);
-    const tare = parseFloat(currentLine.tareWeight);
-    const net = gross - tare;
-    const small = parseInt(currentLine.smallContainers) || 0;
-    const large = parseInt(currentLine.largeContainers) || 0;
-
-    const rate = parseFloat(material.rate);
-    // Round payout amounts to 2 decimals (e.g., $0.105/lb × 10 lbs = $1.05, not $1.050)
-    const scrapAmount = Math.round((net * rate) * 100) / 100;
-    const containerAmount = Math.round(((small * parseFloat(material.smallContainerCrv || "0")) + (large * parseFloat(material.largeContainerCrv || "0"))) * 100) / 100;
+    const scrapAmount = Math.round((net * parseFloat(selectedMaterial.rate)) * 100) / 100;
+    const containerAmount = 0;
     const totalAmount = Math.round((scrapAmount + containerAmount) * 100) / 100;
 
-    const newLine: TicketLine = {
+    const newLine: LocalTicketLine = {
       id: Date.now().toString(),
-      materialId: material.id,
-      materialCode: material.code,
-      materialName: material.name,
+      materialId: selectedMaterial.id,
+      material: selectedMaterial,
       grossWeight: gross,
-      tareWeight: tare,
+      tareWeight: tareVal,
       netWeight: net,
-      smallContainers: small,
-      largeContainers: large,
-      rate,
+      smallContainers: 0,
+      largeContainers: 0,
       scrapAmount,
       containerAmount,
       totalAmount,
     };
 
     setLines([...lines, newLine]);
-    setCurrentLine({
-      materialCode: "",
-      grossWeight: "",
-      tareWeight: "",
-      smallContainers: "0",
-      largeContainers: "0",
+    toast({
+      title: "Line Added",
+      description: `${selectedMaterial.code}: $${totalAmount.toFixed(2)}`,
     });
+    
+    resetFlow();
+  };
+
+  const resetFlow = () => {
+    setCurrentStep("selectGroup");
+    setSelectedGroup(null);
+    setSelectedMaterial(null);
+    setGrossWeight("");
+    setTareWeight("");
   };
 
   const removeLine = (id: string) => {
@@ -175,7 +200,7 @@ export default function BuyerStation() {
       return;
     }
 
-    // Warn if ticket >$100 without ID scan (CalRecycle compliance)
+    // CalRecycle compliance check
     if (!customer && totalAmount > 100) {
       toast({
         title: "⚠️ CalRecycle Warning",
@@ -187,12 +212,10 @@ export default function BuyerStation() {
     }
 
     try {
-      // Get buyerId from localStorage
       const userStr = localStorage.getItem("user");
       const user = userStr ? JSON.parse(userStr) : null;
       const buyerId = user?.id || "buyer-default";
 
-      // Create anonymous customer if not scanned
       let customerId = customer?.id;
       if (!customerId) {
         const anonymousCustomer = await createCustomerMutation.mutateAsync({
@@ -236,6 +259,8 @@ export default function BuyerStation() {
       setCustomer(null);
       setLines([]);
       setSignature("");
+      setShowSignature(false);
+      resetFlow();
     } catch (error) {
       toast({
         title: "Error",
@@ -245,241 +270,210 @@ export default function BuyerStation() {
     }
   };
 
+  const calculateNet = () => {
+    if (!grossWeight || !tareWeight) return "0.00";
+    const gross = parseFloat(grossWeight) || 0;
+    const tare = parseFloat(tareWeight) || 0;
+    return Math.max(0, gross - tare).toFixed(2);
+  };
+
   return (
-    <div className="min-h-screen bg-background p-4 md:p-6 relative">
+    <div className="min-h-screen bg-black">
       {/* Floating ID Scanner Button */}
       <Button
         size="icon"
         variant="default"
-        className="fixed top-20 right-4 z-50 w-16 h-16 rounded-full shadow-lg"
+        className="fixed top-4 right-4 z-50 w-16 h-16 rounded-full shadow-lg"
         onClick={() => setShowScanner(true)}
         data-testid="button-scan-id-float"
+        aria-label="Scan customer ID"
       >
         <Camera className="w-7 h-7" />
       </Button>
 
-      <div className="max-w-2xl mx-auto space-y-6">
-        {/* Header */}
-        <div className="text-center">
-          <h1 className="text-4xl font-black font-display text-primary mb-2">
-            {t("buyer.title")}
-          </h1>
-          {!customer && (
-            <p className="text-sm text-muted-foreground">
-              Tap camera icon to scan customer ID (required for $100+)
-            </p>
-          )}
+      {/* Two-Panel Layout */}
+      <div className="flex h-screen">
+        {/* LEFT PANEL - Line Items (65%) */}
+        <div className="w-[65%] border-r-4 border-yellow-500 flex flex-col">
+          {/* Header */}
+          <div className="border-b-4 border-yellow-500 p-4">
+            <h1 className="text-3xl font-black text-yellow-500 uppercase tracking-wide">
+              {t("buyer.title")}
+            </h1>
+            {customer && (
+              <p className="text-sm text-yellow-500/80 mt-1">
+                {customer.firstName} {customer.lastName} - DL: {customer.licenseNumber}
+              </p>
+            )}
+          </div>
+
+          {/* Line Items List */}
+          <div className="flex-1 overflow-y-auto p-4 space-y-3">
+            {lines.length === 0 ? (
+              <div className="flex items-center justify-center h-full">
+                <p className="text-yellow-500/50 text-2xl font-bold">
+                  No items yet - Select material to add
+                </p>
+              </div>
+            ) : (
+              lines.map((line) => (
+                <LineItemCard
+                  key={line.id}
+                  line={line}
+                  onRemove={() => removeLine(line.id)}
+                />
+              ))
+            )}
+          </div>
+
+          {/* Total Bar */}
+          <div className="border-t-4 border-yellow-500 p-6 bg-black">
+            <div className="flex items-center justify-between mb-4">
+              <span className="text-2xl font-bold text-yellow-500 uppercase">
+                Total
+              </span>
+              <span className="text-5xl font-black text-yellow-500 font-mono">
+                ${getTotalAmount()}
+              </span>
+            </div>
+
+            {/* Action Buttons */}
+            <div className="grid grid-cols-2 gap-3">
+              <Button
+                size="xxl"
+                variant="outline"
+                onClick={() => setShowSignature(!showSignature)}
+                data-testid="button-toggle-signature"
+                disabled={lines.length === 0}
+              >
+                {signature ? <Check className="w-6 h-6 mr-2" /> : null}
+                {showSignature ? "Hide Signature" : "Sign"}
+              </Button>
+              <Button
+                size="xxl"
+                variant="default"
+                onClick={handleParkTicket}
+                disabled={!signature || lines.length === 0 || parkTicketMutation.isPending}
+                data-testid="button-park-ticket"
+              >
+                {parkTicketMutation.isPending ? "Parking..." : "Park Ticket"}
+              </Button>
+            </div>
+
+            {/* Signature Canvas */}
+            {showSignature && (
+              <div className="mt-4 border-2 border-yellow-500 rounded-lg p-4 bg-black">
+                <SignatureCanvas
+                  onSave={setSignature}
+                  initialSignature={signature}
+                />
+              </div>
+            )}
+          </div>
         </div>
 
-        {/* Customer Info - Only show if scanned */}
-        {customer && (
-          <Card className="border-2">
-            <CardHeader className="pb-4">
-              <h2 className="text-xl font-bold">{t("buyer.customer")}</h2>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-2 text-sm">
-                <p className="text-lg font-bold">
-                  {customer.firstName} {customer.lastName}
-                </p>
-                <p className="text-muted-foreground">{customer.address}</p>
-                <p className="text-muted-foreground">
-                  {customer.city}, {customer.state} {customer.zip}
-                </p>
-                <p className="text-muted-foreground font-mono">
-                  DL: {customer.licenseNumber}
-                </p>
-              </div>
-            </CardContent>
-          </Card>
-        )}
-
-        {/* Add Material Line - Always show */}
-        {(
-          <Card className="border-2">
-            <CardHeader className="pb-4">
-              <h2 className="text-xl font-bold">{t("buyer.addMaterial")}</h2>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div>
-                <Label>{t("buyer.selectMaterial")}</Label>
-                <Select
-                  value={currentLine.materialCode}
-                  onValueChange={(value) =>
-                    setCurrentLine({ ...currentLine, materialCode: value })
-                  }
+        {/* RIGHT PANEL - Material Selection & Number Pad (35%) */}
+        <div className="w-[35%] flex flex-col bg-black">
+          {/* Step Indicator */}
+          <div className="border-b-4 border-yellow-500 p-4">
+            <div className="flex items-center gap-2 text-yellow-500">
+              {currentStep !== "selectGroup" && (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={resetFlow}
+                  data-testid="button-back"
+                  aria-label="Back to material groups"
                 >
-                  <SelectTrigger className="h-12" data-testid="select-material">
-                    <SelectValue placeholder={t("buyer.selectMaterial")} />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {materials.map((mat) => (
-                      <SelectItem key={mat.code} value={mat.code}>
-                        {mat.code} - {mat.name} (${parseFloat(mat.rate).toFixed(3)}/{mat.basis === 'SC' ? 'EA' : 'lb'})
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                  <ChevronLeft className="w-6 h-6" />
+                </Button>
+              )}
+              <div className="flex-1">
+                <p className="text-sm font-bold uppercase tracking-wide">
+                  {currentStep === "selectGroup" && "Select Material Group"}
+                  {currentStep === "selectProduct" && `${selectedGroup?.displayName} - Select Product`}
+                  {currentStep === "enterGross" && `${selectedMaterial?.code} - Enter Gross`}
+                  {currentStep === "enterTare" && `${selectedMaterial?.code} - Enter Tare`}
+                </p>
+                {selectedMaterial && currentStep === "enterTare" && (
+                  <p className="text-xs text-yellow-500/70 mt-1">
+                    Gross: {grossWeight} lbs
+                  </p>
+                )}
               </div>
+            </div>
+          </div>
 
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <Label>{t("buyer.grossWeight")}</Label>
-                  <Input
-                    type="number"
-                    step="0.01"
-                    className="h-12 text-lg font-mono"
-                    value={currentLine.grossWeight}
-                    onChange={(e) =>
-                      setCurrentLine({ ...currentLine, grossWeight: e.target.value })
-                    }
-                    data-testid="input-gross-weight"
+          {/* Dynamic Content Area */}
+          <div className="flex-1 overflow-y-auto p-4">
+            {/* Step 1: Select Material Group */}
+            {currentStep === "selectGroup" && (
+              <div className="grid grid-cols-2 gap-3">
+                {materialGroups.map((group) => (
+                  <MaterialGroupButton
+                    key={group.id}
+                    name={group.displayName}
+                    itemCount={group.count}
+                    onClick={() => handleGroupSelect(group)}
                   />
-                </div>
-                <div>
-                  <Label>{t("buyer.tareWeight")}</Label>
-                  <Input
-                    type="number"
-                    step="0.01"
-                    className="h-12 text-lg font-mono"
-                    value={currentLine.tareWeight}
-                    onChange={(e) =>
-                      setCurrentLine({ ...currentLine, tareWeight: e.target.value })
-                    }
-                    data-testid="input-tare-weight"
-                  />
-                </div>
+                ))}
               </div>
+            )}
 
-              <div>
-                <Label className="flex items-center gap-2">
-                  {t("buyer.netWeight")}
-                  <Lock className="w-4 h-4 text-muted-foreground" />
-                  <span className="text-xs text-muted-foreground">
-                    ({t("buyer.locked")})
-                  </span>
-                </Label>
-                <div className="h-12 border-2 rounded-md bg-muted flex items-center px-3 text-lg font-mono font-bold">
-                  {calculateNet()} lbs
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <Label>{t("buyer.smallContainers")}</Label>
-                  <Input
-                    type="number"
-                    className="h-12 text-lg font-mono"
-                    value={currentLine.smallContainers}
-                    onChange={(e) =>
-                      setCurrentLine({ ...currentLine, smallContainers: e.target.value })
-                    }
-                    data-testid="input-small-containers"
+            {/* Step 2: Select Product */}
+            {currentStep === "selectProduct" && selectedGroup && (
+              <div className="grid grid-cols-1 gap-2">
+                {selectedGroup.materials.map((material) => (
+                  <MaterialProductButton
+                    key={material.id}
+                    material={material}
+                    onClick={() => handleProductSelect(material)}
                   />
-                </div>
-                <div>
-                  <Label>{t("buyer.largeContainers")}</Label>
-                  <Input
-                    type="number"
-                    className="h-12 text-lg font-mono"
-                    value={currentLine.largeContainers}
-                    onChange={(e) =>
-                      setCurrentLine({ ...currentLine, largeContainers: e.target.value })
-                    }
-                    data-testid="input-large-containers"
-                  />
-                </div>
+                ))}
               </div>
+            )}
 
-              <Button
-                className="w-full min-h-12"
-                onClick={addLine}
-                data-testid="button-add-line"
-              >
-                <Plus className="w-5 h-5 mr-2" />
-                {t("buyer.addMaterial")}
-              </Button>
-            </CardContent>
-          </Card>
-        )}
+            {/* Step 3 & 4: Number Pad for Weight Entry */}
+            {(currentStep === "enterGross" || currentStep === "enterTare") && (
+              <div className="space-y-4">
+                {/* Display */}
+                <div className="border-4 border-yellow-500 rounded-lg p-6 bg-black">
+                  <p className="text-sm text-yellow-500/80 mb-2 uppercase font-bold">
+                    {currentStep === "enterGross" ? "Gross Weight" : "Tare Weight"}
+                  </p>
+                  <p className="text-6xl font-black text-yellow-500 font-mono text-right">
+                    {currentStep === "enterGross" ? (grossWeight || "0") : (tareWeight || "0")}
+                  </p>
+                  <p className="text-right text-yellow-500/60 text-xl font-bold mt-2">
+                    lbs
+                  </p>
+                </div>
 
-        {/* Ticket Lines */}
-        {lines.length > 0 && (
-          <Card className="border-2">
-            <CardHeader className="pb-4">
-              <h2 className="text-xl font-bold">Ticket Items</h2>
-            </CardHeader>
-            <CardContent className="space-y-2">
-              {lines.map((line) => (
-                <div
-                  key={line.id}
-                  className="flex items-center justify-between p-3 border rounded-lg"
-                >
-                  <div className="flex-1">
-                    <p className="font-bold">{line.materialCode} - {line.materialName}</p>
-                    <p className="text-sm text-muted-foreground font-mono">
-                      {line.netWeight.toFixed(2)} lbs × ${line.rate}/lb = $
-                      {(line.netWeight * line.rate).toFixed(2)}
+                {/* Net Weight Preview (when entering tare) */}
+                {currentStep === "enterTare" && (
+                  <div className="border-2 border-yellow-500/50 rounded-lg p-4 bg-black">
+                    <p className="text-sm text-yellow-500/80 mb-1 uppercase font-bold">
+                      Net Weight (Calculated)
                     </p>
-                    {(line.smallContainers > 0 || line.largeContainers > 0) && (
-                      <p className="text-sm text-muted-foreground">
-                        Containers: {line.smallContainers}S + {line.largeContainers}L
-                      </p>
-                    )}
-                  </div>
-                  <div className="flex items-center gap-3">
-                    <p className="text-xl font-bold font-mono">
-                      ${line.totalAmount.toFixed(2)}
+                    <p className="text-4xl font-black text-yellow-500 font-mono text-right">
+                      {calculateNet()}
                     </p>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      onClick={() => removeLine(line.id)}
-                      data-testid={`button-remove-line-${line.id}`}
-                    >
-                      <Trash2 className="w-5 h-5 text-destructive" />
-                    </Button>
+                    <p className="text-right text-yellow-500/60 text-lg font-bold mt-1">
+                      lbs
+                    </p>
                   </div>
-                </div>
-              ))}
-            </CardContent>
-            <CardFooter className="flex justify-between items-center pt-4 border-t">
-              <p className="text-xl font-bold">Total</p>
-              <p className="text-3xl font-black font-display text-primary">
-                ${getTotalAmount()}
-              </p>
-            </CardFooter>
-          </Card>
-        )}
+                )}
 
-        {/* Signature */}
-        {lines.length > 0 && (
-          <Card className="border-2">
-            <CardHeader className="pb-4">
-              <h2 className="text-xl font-bold">{t("buyer.signature")}</h2>
-            </CardHeader>
-            <CardContent>
-              <SignatureCanvas
-                onSave={setSignature}
-                initialSignature={signature}
-              />
-            </CardContent>
-          </Card>
-        )}
-
-        {/* Park Ticket Button */}
-        {lines.length > 0 && (
-          <Button
-            size="lg"
-            variant="default"
-            className="w-full min-h-20 text-2xl font-black font-display bg-primary hover:bg-primary/90 shadow-lg"
-            onClick={handleParkTicket}
-            disabled={!signature || parkTicketMutation.isPending}
-            data-testid="button-park-ticket"
-          >
-            {parkTicketMutation.isPending ? "Parking..." : t("buyer.parkTicket")}
-          </Button>
-        )}
+                {/* Number Pad */}
+                <NumberPad
+                  onValueChange={currentStep === "enterGross" ? setGrossWeight : setTareWeight}
+                  onEnter={currentStep === "enterGross" ? handleGrossEnter : handleTareEnter}
+                  value={currentStep === "enterGross" ? grossWeight : tareWeight}
+                />
+              </div>
+            )}
+          </div>
+        </div>
       </div>
 
       {/* Scanner Modal */}

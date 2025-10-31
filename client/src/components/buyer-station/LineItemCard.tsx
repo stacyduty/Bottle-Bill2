@@ -3,12 +3,26 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { ChevronDown, ChevronUp, Pencil, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import type { TicketLine, Material } from "@shared/schema";
+import type { Material } from "@shared/schema";
+
+interface LineItemData {
+  id: string;
+  material: Material;
+  grossWeight: number | string;
+  tareWeight: number | string;
+  netWeight: number | string;
+  smallContainers?: number | null;
+  largeContainers?: number | null;
+  scrapAmount: number | string;
+  containerAmount: number | string;
+  totalAmount: number | string;
+}
 
 export interface LineItemCardProps {
-  line: TicketLine & { material: Material };
+  line: LineItemData;
   onEdit?: (lineId: string) => void;
   onDelete?: (lineId: string) => void;
+  onRemove?: (lineId: string) => void;
   className?: string;
 }
 
@@ -16,6 +30,7 @@ export function LineItemCard({
   line, 
   onEdit, 
   onDelete,
+  onRemove,
   className 
 }: LineItemCardProps) {
   const [isExpanded, setIsExpanded] = useState(false);
@@ -72,11 +87,11 @@ export function LineItemCard({
                 <Pencil className="h-4 w-4" />
               </Button>
             )}
-            {onDelete && (
+            {(onDelete || onRemove) && (
               <Button
                 variant="ghost"
                 size="icon"
-                onClick={() => onDelete(line.id)}
+                onClick={() => (onDelete || onRemove)?.(line.id)}
                 aria-label={`Delete line item ${line.material.code}`}
                 data-testid={`button-delete-line-${line.id}`}
               >
