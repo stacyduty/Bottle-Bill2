@@ -13,6 +13,7 @@ import Login from "@/pages/Login";
 import Dashboard from "@/pages/Dashboard";
 import BuyerStation from "@/pages/BuyerStation";
 import CashierTerminal from "@/pages/CashierTerminal";
+import CashDrawer from "@/pages/CashDrawer";
 import MaterialsCatalog from "@/pages/MaterialsCatalog";
 import Reports from "@/pages/Reports";
 import AuditPrep from "@/pages/AuditPrep";
@@ -106,6 +107,7 @@ function Router() {
       <PrivateRoute path="/dashboard" component={Dashboard} />
       <PrivateRoute path="/buyer" component={BuyerStation} />
       <PrivateRoute path="/cashier" component={CashierTerminal} />
+      <PrivateRoute path="/cash-drawer" component={CashDrawer} />
       <PrivateRoute path="/materials" component={MaterialsCatalog} />
       <PrivateRoute path="/reports" component={Reports} />
       <PrivateRoute path="/audit" component={AuditPrep} />
