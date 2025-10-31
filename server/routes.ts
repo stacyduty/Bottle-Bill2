@@ -3,6 +3,7 @@ import { createServer, type Server } from "http";
 import express from "express";
 import { storage } from "./storage";
 import { generateAuditResponse } from "./lib/openai";
+import { initializeCronJobs } from "./cron";
 import { z } from "zod";
 import bcrypt from "bcrypt";
 import { db } from "./db";
@@ -74,6 +75,9 @@ const voidTicketSchema = z.object({
 });
 
 export async function registerRoutes(app: Express): Promise<Server> {
+  // Initialize cron jobs
+  initializeCronJobs(storage);
+  
   // Middleware to get tenantId from user session
   const getTenantId = (req: any) => {
     // Get tenant from authenticated user session
