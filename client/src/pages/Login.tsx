@@ -144,7 +144,7 @@ export default function Login() {
 
         {/* Footer */}
         <p className="text-center text-sm text-muted-foreground">
-          CalRecycle-Compliant • Audit-Ready • Mobile-First PWA
+          CalRecycle-Compliant • Audit-Ready • Mobile-First App
         </p>
       </div>
     </div>

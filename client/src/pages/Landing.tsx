@@ -10,17 +10,17 @@ export default function Landing() {
     
     const meta = document.createElement("meta");
     meta.name = "description";
-    meta.content = "California beverage container recycling center management. Mobile-first PWA with CalRecycle compliance, ticket tracking, payment processing, and audit-ready reports. $50/month + usage-based billing.";
+    meta.content = "California beverage container recycling center management with offline mode. Works without internet for remote yards. CalRecycle compliance, ticket tracking, payment processing, and audit-ready reports. $50/month + usage-based billing.";
     document.head.appendChild(meta);
 
     const ogTitle = document.createElement("meta");
     ogTitle.setAttribute("property", "og:title");
-    ogTitle.content = "BottleBill.app - Recycling Center Management Software";
+    ogTitle.content = "BottleBill.app - Recycling Center Management with Offline Mode";
     document.head.appendChild(ogTitle);
 
     const ogDesc = document.createElement("meta");
     ogDesc.setAttribute("property", "og:description");
-    ogDesc.content = "CalRecycle-compliant management tools for California beverage container recycling centers. Track tickets, process payments, generate audit reports.";
+    ogDesc.content = "Mobile-first app for California beverage container recycling centers with full offline mode. Create tickets without internet, sync when connected. Audit-ready reporting and compliance tools.";
     document.head.appendChild(ogDesc);
 
     return () => {
@@ -71,7 +71,7 @@ export default function Landing() {
             <span className="text-yellow-400">Recycling Center Management</span>
           </h2>
           <p className="text-xl text-white/80 mb-8 max-w-2xl mx-auto">
-            Mobile-first Progressive Web App designed for California beverage container recycling centers. 
+            Mobile-first app with offline mode designed for California beverage container recycling centers. 
             Track tickets, process payments, and generate audit-ready reports with ease.
           </p>
           <div className="flex flex-col sm:flex-row gap-4 justify-center">
@@ -175,9 +175,9 @@ export default function Landing() {
                 <div className="h-12 w-12 rounded-lg bg-yellow-400/10 flex items-center justify-center mb-4">
                   <Check className="h-6 w-6 text-yellow-400" />
                 </div>
-                <h4 className="text-xl font-semibold text-white mb-2">Mobile-First PWA</h4>
+                <h4 className="text-xl font-semibold text-white mb-2">Works Offline - Even in Remote Yards</h4>
                 <p className="text-white/70">
-                  Works offline, installs on any device. Optimized for outdoor yard use with high-visibility design.
+                  Full offline mode for locations without internet. Create tickets, process materials, and sync when connected. Installs on any device.
                 </p>
               </CardContent>
             </Card>
