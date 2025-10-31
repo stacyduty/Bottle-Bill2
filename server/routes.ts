@@ -6,8 +6,8 @@ import { generateAuditResponse } from "./lib/openai";
 import { z } from "zod";
 import bcrypt from "bcrypt";
 import { db } from "./db";
-import { tickets, shipments, auditTrail, tenants } from "@shared/schema";
-import { eq } from "drizzle-orm";
+import { tickets, shipments, auditTrail, tenants, invoices } from "@shared/schema";
+import { eq, desc } from "drizzle-orm";
 
 // Validation schemas
 const loginSchema = z.object({
@@ -446,6 +446,67 @@ export async function registerRoutes(app: Express): Promise<Server> {
       });
     } catch (error) {
       res.status(500).json({ error: "Server error" });
+    }
+  });
+
+  // Billing: Get Current Usage
+  app.get("/api/billing/usage", async (req, res) => {
+    try {
+      const tenantId = getTenantId(req);
+
+      // Get tenant billing data
+      const [tenant] = await db.select().from(tenants).where(eq(tenants.id, tenantId));
+      if (!tenant) {
+        return res.status(404).json({ error: "Tenant not found" });
+      }
+
+      const ticketCount = tenant.ticketCount || 0;
+      const ticketLimit = tenant.ticketLimit || 1500;
+      const includedTickets = ticketLimit; // Use tenant's ticket limit as included amount
+      const percentUsed = Math.min(100, (ticketCount / ticketLimit) * 100); // Clamp to 100%
+
+      // Calculate estimated charge
+      const baseCharge = 50;
+      const overage = Math.max(0, ticketCount - includedTickets);
+      const extraPackages = Math.ceil(overage / 1500);
+      const usageCharge = extraPackages * 25;
+      const estimatedCharge = baseCharge + usageCharge;
+
+      // Calculate next billing date (first day of next month)
+      const now = new Date();
+      const nextBillingDate = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+      const daysLeft = Math.ceil((nextBillingDate.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
+
+      res.json({
+        ticketCount,
+        ticketLimit,
+        percentUsed,
+        estimatedCharge,
+        daysLeftInCycle: daysLeft,
+        nextBillingDate: nextBillingDate.toISOString(),
+      });
+    } catch (error) {
+      console.error("Get billing usage error:", error);
+      res.status(500).json({ error: "Failed to fetch usage data" });
+    }
+  });
+
+  // Billing: Get Invoice History
+  app.get("/api/billing/invoices", async (req, res) => {
+    try {
+      const tenantId = getTenantId(req);
+
+      // Get all invoices for this tenant, ordered by most recent first
+      const tenantInvoices = await db
+        .select()
+        .from(invoices)
+        .where(eq(invoices.tenantId, tenantId))
+        .orderBy(desc(invoices.createdAt));
+
+      res.json(tenantInvoices);
+    } catch (error) {
+      console.error("Get invoices error:", error);
+      res.status(500).json({ error: "Failed to fetch invoices" });
     }
   });
 
