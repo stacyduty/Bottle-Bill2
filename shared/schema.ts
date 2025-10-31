@@ -497,6 +497,42 @@ export const insertCashDrawerTransactionSchema = createInsertSchema(cashDrawerTr
 export const insertTimeCardSchema = createInsertSchema(timeCards).omit({ id: true, createdAt: true, clockIn: true });
 export const insertLocationSchema = createInsertSchema(locations).omit({ id: true, createdAt: true });
 
+// Admin-specific schemas for user/location management
+export const insertUserAdminSchema = z.object({
+  username: z.string().min(3).max(50),
+  password: z.string().min(8),
+  firstName: z.string().min(1),
+  lastName: z.string().min(1),
+  role: z.enum(["rc_owner", "rc_manager", "rc_buyer", "rc_cashier"]),
+  managerPin: z.string().length(4).optional(),
+  hasCashDrawerAccess: z.boolean().default(false),
+  isActive: z.boolean().default(true),
+});
+
+export const updateUserAdminSchema = z.object({
+  username: z.string().min(3).max(50).optional(),
+  firstName: z.string().min(1).optional(),
+  lastName: z.string().min(1).optional(),
+  role: z.enum(["rc_owner", "rc_manager", "rc_buyer", "rc_cashier"]).optional(),
+  managerPin: z.string().length(4).nullable().optional(),
+  hasCashDrawerAccess: z.boolean().optional(),
+  isActive: z.boolean().optional(),
+});
+
+export const updateUserPasswordSchema = z.object({
+  newPassword: z.string().min(8),
+});
+
+export const updateLocationSchema = z.object({
+  name: z.string().min(1).optional(),
+  address: z.string().optional(),
+  city: z.string().optional(),
+  state: z.string().optional(),
+  zip: z.string().optional(),
+  rcNumberSuffix: z.string().optional(),
+  active: z.boolean().optional(),
+});
+
 // Types
 export type Tenant = typeof tenants.$inferSelect;
 export type InsertTenant = z.infer<typeof insertTenantSchema>;
