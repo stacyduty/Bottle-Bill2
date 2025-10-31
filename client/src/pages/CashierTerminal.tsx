@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { useTranslation } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardContent, CardFooter } from "@/components/ui/card";
@@ -17,22 +18,13 @@ import { Textarea } from "@/components/ui/textarea";
 import { CheckCircle2, XCircle, DollarSign, FileText } from "lucide-react";
 import { SignatureCanvas } from "@/components/SignatureCanvas";
 import { useToast } from "@/hooks/use-toast";
-
-interface ParkedTicket {
-  id: string;
-  ticketNumber: number;
-  customerName: string;
-  totalAmount: number;
-  itemsCount: number;
-  buyerName: string;
-  buyerSignature: string;
-  createdAt: string;
-}
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import type { TicketWithDetails } from "@shared/schema";
 
 export default function CashierTerminal() {
   const { t } = useTranslation();
   const { toast } = useToast();
-  const [selectedTicket, setSelectedTicket] = useState<ParkedTicket | null>(null);
+  const [selectedTicket, setSelectedTicket] = useState<TicketWithDetails | null>(null);
   const [paymentMethod, setPaymentMethod] = useState<"cash" | "check">("cash");
   const [checkNumber, setCheckNumber] = useState("");
   const [cashierSignature, setCashierSignature] = useState("");
@@ -40,31 +32,35 @@ export default function CashierTerminal() {
   const [voidReason, setVoidReason] = useState("");
   const [managerPin, setManagerPin] = useState("");
 
-  // Mock parked tickets for MVP
-  const [parkedTickets, setParkedTickets] = useState<ParkedTicket[]>([
-    {
-      id: "1",
-      ticketNumber: 189145,
-      customerName: "Tim Smith",
-      totalAmount: 45.32,
-      itemsCount: 3,
-      buyerName: "Juan Rodriguez",
-      buyerSignature: "data:image/png;base64,mock",
-      createdAt: new Date().toISOString(),
-    },
-    {
-      id: "2",
-      ticketNumber: 189146,
-      customerName: "Maria Garcia",
-      totalAmount: 67.89,
-      itemsCount: 2,
-      buyerName: "Juan Rodriguez",
-      buyerSignature: "data:image/png;base64,mock",
-      createdAt: new Date().toISOString(),
-    },
-  ]);
+  // Fetch real parked tickets from API
+  const { data: parkedTickets = [], isLoading } = useQuery<TicketWithDetails[]>({
+    queryKey: ["/api/tickets/parked"],
+    refetchInterval: 5000, // Auto-refresh every 5 seconds
+  });
 
-  const handleCompletePayment = () => {
+  // Complete payment mutation
+  const completePaymentMutation = useMutation({
+    mutationFn: async (data: any) => {
+      const res = await apiRequest("POST", "/api/tickets/complete", data);
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/tickets/parked"] });
+    },
+  });
+
+  // Void ticket mutation
+  const voidTicketMutation = useMutation({
+    mutationFn: async (data: any) => {
+      const res = await apiRequest("POST", "/api/tickets/void", data);
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/tickets/parked"] });
+    },
+  });
+
+  const handleCompletePayment = async () => {
     if (!selectedTicket) return;
 
     if (!cashierSignature) {
@@ -85,20 +81,40 @@ export default function CashierTerminal() {
       return;
     }
 
-    // In real implementation, this would call API
-    toast({
-      title: t("cashier.ticketCompleted"),
-      description: `Ticket #${selectedTicket.ticketNumber} - $${selectedTicket.totalAmount.toFixed(2)}`,
-    });
+    try {
+      const userStr = localStorage.getItem("user");
+      const user = userStr ? JSON.parse(userStr) : null;
+      const cashierId = user?.id || "cashier-default";
 
-    // Remove from parked list
-    setParkedTickets(parkedTickets.filter(t => t.id !== selectedTicket.id));
-    setSelectedTicket(null);
-    setCashierSignature("");
-    setCheckNumber("");
+      await completePaymentMutation.mutateAsync({
+        ticketId: selectedTicket.id,
+        cashierId,
+        cashierSignature,
+        paymentMethod,
+        paymentAmount: selectedTicket.paymentAmount,
+        checkNumber: paymentMethod === "check" ? checkNumber : undefined,
+      });
+
+      toast({
+        title: t("cashier.ticketCompleted"),
+        description: `Ticket #${selectedTicket.ticketNumber} - $${selectedTicket.paymentAmount}`,
+      });
+
+      setSelectedTicket(null);
+      setCashierSignature("");
+      setCheckNumber("");
+    } catch (error) {
+      toast({
+        title: "Error",
+        description: "Failed to complete payment",
+        variant: "destructive",
+      });
+    }
   };
 
-  const handleVoid = () => {
+  const handleVoid = async () => {
+    if (!selectedTicket) return;
+    
     if (!managerPin || !voidReason) {
       toast({
         title: "Missing Information",
@@ -108,26 +124,34 @@ export default function CashierTerminal() {
       return;
     }
 
-    // In real implementation, verify manager PIN via API
-    if (managerPin !== "1234") {
+    try {
+      const userStr = localStorage.getItem("user");
+      const user = userStr ? JSON.parse(userStr) : null;
+      const voidedBy = user?.id || "manager-default";
+
+      await voidTicketMutation.mutateAsync({
+        ticketId: selectedTicket.id,
+        voidedBy,
+        voidReason,
+        managerPin,
+      });
+
       toast({
-        title: "Invalid PIN",
-        description: "Manager PIN is incorrect",
+        title: t("cashier.ticketVoided"),
+        description: `Ticket #${selectedTicket.ticketNumber} has been voided`,
+      });
+
+      setSelectedTicket(null);
+      setShowVoidDialog(false);
+      setVoidReason("");
+      setManagerPin("");
+    } catch (error) {
+      toast({
+        title: "Error",
+        description: error instanceof Error ? error.message : "Failed to void ticket",
         variant: "destructive",
       });
-      return;
     }
-
-    toast({
-      title: t("cashier.ticketVoided"),
-      description: `Ticket #${selectedTicket?.ticketNumber} has been voided`,
-    });
-
-    setParkedTickets(parkedTickets.filter(t => t.id !== selectedTicket?.id));
-    setSelectedTicket(null);
-    setShowVoidDialog(false);
-    setVoidReason("");
-    setManagerPin("");
   };
 
   return (
