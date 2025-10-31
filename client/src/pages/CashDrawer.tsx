@@ -70,11 +70,11 @@ export default function CashDrawer() {
   // Open drawer mutation
   const openDrawerMutation = useMutation({
     mutationFn: async (data: typeof openDrawerData) => {
-      return await apiRequest("/api/cash-drawer/open", {
-        method: "POST",
-        body: JSON.stringify(data),
-        headers: { "Content-Type": "application/json" },
+      const res = await apiRequest("POST", "/api/cash-drawer/open", {
+        openingCash: data.startingCash,
+        notes: data.notes || undefined,
       });
+      return res.json();
     },
     onSuccess: () => {
       toast({
@@ -97,11 +97,11 @@ export default function CashDrawer() {
   // Close drawer mutation
   const closeDrawerMutation = useMutation({
     mutationFn: async (data: typeof closeDrawerData & { drawerId: string }) => {
-      return await apiRequest("/api/cash-drawer/close", {
-        method: "POST",
-        body: JSON.stringify(data),
-        headers: { "Content-Type": "application/json" },
+      const res = await apiRequest("POST", "/api/cash-drawer/close", {
+        actualCash: data.actualCash,
+        notes: data.notes || undefined,
       });
+      return res.json();
     },
     onSuccess: () => {
       toast({

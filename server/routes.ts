@@ -92,15 +92,21 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Auth Routes
   app.post("/api/auth/login", async (req, res) => {
     try {
+      console.log("[AUTH] Login attempt - req.body:", JSON.stringify(req.body));
       const { username, password } = loginSchema.parse(req.body);
+      console.log("[AUTH] Validation passed - username:", username);
       
       const user = await storage.getUserByUsername(username);
       if (!user) {
+        console.log("[AUTH] User not found:", username);
         return res.status(401).json({ error: "Invalid credentials" });
       }
 
+      console.log("[AUTH] User found:", username, "hashed password length:", user.password.length);
+
       // Verify password with bcrypt
       const isValidPassword = await bcrypt.compare(password, user.password);
+      console.log("[AUTH] Password validation result:", isValidPassword);
       if (!isValidPassword) {
         return res.status(401).json({ error: "Invalid credentials" });
       }
@@ -113,6 +119,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         lastName: user.lastName,
         role: user.role,
         tenantId: user.tenantId,
+        hasCashDrawerAccess: user.hasCashDrawerAccess,
       };
       
       res.json({
@@ -123,9 +130,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
           lastName: user.lastName,
           role: user.role,
           tenantId: user.tenantId,
+          hasCashDrawerAccess: user.hasCashDrawerAccess,
         },
       });
     } catch (error) {
+      console.log("[AUTH] Error during login:", error);
       res.status(400).json({ error: "Invalid request" });
     }
   });

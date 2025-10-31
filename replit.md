@@ -248,6 +248,46 @@ Preferred communication style: Simple, everyday language.
 - Vite plugins for Replit integration
 ## Recent Changes
 
+### October 31, 2025 - Feature #1: Cash Drawer Management System
+**Status:** ✅ Complete and Production-Ready
+
+**Implemented:**
+- Complete cash drawer lifecycle management (open/close with shortage tracking)
+- Database schema: cashDrawers and cashDrawerTransactions tables with proper relationships
+- Backend API: Full CRUD operations with role-based permissions
+- User permissions enforcement: Only rc_manager and rc_owner can open/close drawers
+- Ticket validation: Blocks ticket creation when no active drawer exists
+- Cash drawer UI: Open/close modals, transaction log display, shortage calculation
+- Header status indicator: Real-time badge showing balance or "Closed" status (auto-refresh every 5s)
+- Low balance alerts: Warning notification when expectedCash < $50
+- Cron job: Midnight auto-close for any open drawers (runs at 00:00 daily)
+- Session management: Added express-session with MemoryStore for persistent authentication
+- Automatic cash tracking: Ticket completion updates drawer expectedCash balance
+- Bilingual support: English/Spanish translations for all drawer-related UI elements
+
+**Files Modified:**
+- `shared/schema.ts` - Added cashDrawers and cashDrawerTransactions tables
+- `server/storage.ts` - Added cash drawer CRUD methods to IStorage interface
+- `server/routes.ts` - Added /api/cash-drawer/* endpoints with permissions checks
+- `server/index.ts` - Added express-session middleware configuration
+- `server/cron.ts` - Created midnight drawer auto-close cron job
+- `client/src/pages/CashDrawer.tsx` - Built complete cash drawer management page
+- `client/src/components/CashDrawerStatus.tsx` - Created header status badge component
+- `client/src/App.tsx` - Integrated cash drawer status in header
+- `client/src/i18n/en.json` + `es.json` - Added drawer translations
+
+**Key Features:**
+- Opening cash tracking with notes
+- Actual vs. expected cash reconciliation
+- Shortage calculation and audit trail
+- Transaction log with timestamps
+- Real-time status updates across all pages
+- Automatic midnight rollover with system audit entry
+
+**Testing Notes:**
+- Test credentials: username "manager", password "password123" (rc_manager role with cash drawer access)
+- Database updates: Set has_cash_drawer_access=true for manager and owner users
+
 ### October 31, 2025 - CalRecycle 2025 Materials Catalog Implementation
 **Status:** ✅ Complete and Production-Ready
 
