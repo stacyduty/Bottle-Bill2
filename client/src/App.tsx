@@ -5,6 +5,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { I18nProvider } from "@/lib/i18n";
 import { BottomNav } from "@/components/BottomNav";
+import { DesktopNav } from "@/components/DesktopNav";
 import { LanguageToggle } from "@/components/LanguageToggle";
 import { CashDrawerStatus } from "@/components/CashDrawerStatus";
 import { Button } from "@/components/ui/button";
@@ -67,10 +68,16 @@ function AuthenticatedLayout({ children }: { children: React.ReactNode }) {
         </div>
       </header>
 
-      {/* Main Content */}
-      <main className="flex-1 pb-20 md:pb-6">
-        {children}
-      </main>
+      {/* Desktop Layout with Sidebar */}
+      <div className="flex flex-1 overflow-hidden">
+        {/* Desktop Sidebar Navigation */}
+        <DesktopNav />
+
+        {/* Main Content */}
+        <main className="flex-1 overflow-auto pb-20 md:pb-6">
+          {children}
+        </main>
+      </div>
 
       {/* Bottom Navigation (Mobile) */}
       <BottomNav />
