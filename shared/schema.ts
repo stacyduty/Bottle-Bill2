@@ -114,10 +114,10 @@ export const materials = pgTable("materials", {
   tenantId: varchar("tenant_id").references(() => tenants.id).notNull(),
   code: text("code").notNull(), // ALUM, PET, GLASS, HDPE, etc.
   name: text("name").notNull(),
-  rate: decimal("rate", { precision: 10, scale: 2 }).notNull(), // $/lb for SW
+  rate: decimal("rate", { precision: 10, scale: 3 }).notNull(), // $/lb for SW (3 decimals for $0.091 glass rate)
   basis: materialBasis("basis").notNull(),
-  smallContainerCrv: decimal("small_container_crv", { precision: 4, scale: 2 }).default("0.05"), // $0.05
-  largeContainerCrv: decimal("large_container_crv", { precision: 4, scale: 2 }).default("0.10"), // $0.10
+  smallContainerCrv: decimal("small_container_crv", { precision: 4, scale: 3 }).default("0.05"), // $0.05
+  largeContainerCrv: decimal("large_container_crv", { precision: 4, scale: 3 }).default("0.10"), // $0.10
   isActive: boolean("is_active").notNull().default(true),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 }, (table) => ({

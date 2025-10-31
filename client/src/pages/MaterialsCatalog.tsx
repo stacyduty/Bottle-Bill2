@@ -32,6 +32,11 @@ export default function MaterialsCatalog() {
     largeCrv: "0.10",
   });
 
+  // Check if user can edit materials (only rc_owner and rc_manager)
+  const userStr = localStorage.getItem("user");
+  const user = userStr ? JSON.parse(userStr) : null;
+  const canEditMaterials = user && (user.role === "rc_owner" || user.role === "rc_manager");
+
   // Fetch materials from backend
   const { data: materials = [], isLoading } = useQuery<Material[]>({
     queryKey: ["/api/materials"],
@@ -84,8 +89,8 @@ export default function MaterialsCatalog() {
       name: material.name,
       rate: material.rate.toString(),
       basis: material.basis,
-      smallCrv: material.smallCrv.toString(),
-      largeCrv: material.largeCrv.toString(),
+      smallCrv: material.smallContainerCrv?.toString() || "0.05",
+      largeCrv: material.largeContainerCrv?.toString() || "0.10",
     });
     setShowDialog(true);
   };
@@ -120,15 +125,17 @@ export default function MaterialsCatalog() {
           <h1 className="text-4xl font-black font-display text-primary">
             {t("materials.title")}
           </h1>
-          <Button
-            size="lg"
-            onClick={handleAdd}
-            className="min-h-12"
-            data-testid="button-add-material"
-          >
-            <Plus className="w-5 h-5 mr-2" />
-            {t("materials.addMaterial")}
-          </Button>
+          {canEditMaterials && (
+            <Button
+              size="lg"
+              onClick={handleAdd}
+              className="min-h-12"
+              data-testid="button-add-material"
+            >
+              <Plus className="w-5 h-5 mr-2" />
+              {t("materials.addMaterial")}
+            </Button>
+          )}
         </div>
 
         {/* Materials Grid */}
@@ -166,14 +173,16 @@ export default function MaterialsCatalog() {
                       </p>
                     </div>
                   </div>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    onClick={() => handleEdit(material)}
-                    data-testid={`button-edit-${material.code}`}
-                  >
-                    <Edit className="w-4 h-4" />
-                  </Button>
+                  {canEditMaterials && (
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => handleEdit(material)}
+                      data-testid={`button-edit-${material.code}`}
+                    >
+                      <Edit className="w-4 h-4" />
+                    </Button>
+                  )}
                 </div>
               </CardHeader>
               <CardContent className="space-y-3">
@@ -182,7 +191,7 @@ export default function MaterialsCatalog() {
                     {t("materials.rate")}
                   </p>
                   <p className="text-2xl font-black font-display text-green-600">
-                    ${parseFloat(material.rate).toFixed(2)}/lb
+                    ${parseFloat(material.rate).toFixed(3)}/{material.basis === 'SC' ? 'EA' : 'lb'}
                   </p>
                 </div>
                 <div className="grid grid-cols-2 gap-2 text-sm">
@@ -193,7 +202,7 @@ export default function MaterialsCatalog() {
                   <div className="p-2 bg-muted rounded">
                     <p className="text-xs text-muted-foreground">CRV</p>
                     <p className="font-bold font-mono">
-                      ${parseFloat(material.smallCrv || "0").toFixed(2)}/${parseFloat(material.largeCrv || "0").toFixed(2)}
+                      ${parseFloat(material.smallContainerCrv || "0").toFixed(3)}/${parseFloat(material.largeContainerCrv || "0").toFixed(3)}
                     </p>
                   </div>
                 </div>
@@ -262,12 +271,12 @@ export default function MaterialsCatalog() {
               <Label>{t("materials.rate")}</Label>
               <Input
                 type="number"
-                step="0.01"
+                step="0.001"
                 value={formData.rate}
                 onChange={(e) =>
                   setFormData({ ...formData, rate: e.target.value })
                 }
-                placeholder="1.69"
+                placeholder="1.690"
                 className="font-mono"
                 data-testid="input-material-rate"
               />
@@ -278,7 +287,7 @@ export default function MaterialsCatalog() {
                 <Label>{t("materials.smallCrv")}</Label>
                 <Input
                   type="number"
-                  step="0.01"
+                  step="0.001"
                   value={formData.smallCrv}
                   onChange={(e) =>
                     setFormData({ ...formData, smallCrv: e.target.value })
@@ -291,7 +300,7 @@ export default function MaterialsCatalog() {
                 <Label>{t("materials.largeCrv")}</Label>
                 <Input
                   type="number"
-                  step="0.01"
+                  step="0.001"
                   value={formData.largeCrv}
                   onChange={(e) =>
                     setFormData({ ...formData, largeCrv: e.target.value })

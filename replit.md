@@ -7,6 +7,7 @@ BottleBill.app is a mobile-first Progressive Web Application (PWA) designed for 
 **Core Purpose:** Streamline recycling center operations while maintaining full compliance with California's beverage container redemption regulations (14 CCR §2530-§2550, PRC §14573.5).
 
 **Key Features:**
+- Complete CalRecycle 2025 Materials Catalog (44 materials with role-based editing)
 - Customer ID scanning and data capture
 - Weight-based and container-count transaction processing
 - Digital signature capture for compliance
@@ -85,16 +86,38 @@ Preferred communication style: Simple, everyday language.
 
 **Core Entities:**
 - `customers`: Driver license scans, address info, transaction history linkage
-- `materials`: Material codes (PETE, HDPE, ALUM, etc.) with rates and basis types (SW/SC/SP)
+- `materials`: Complete CalRecycle 2025 catalog (44 materials) with codes, rates, and basis types
 - `tickets`: Transaction records with status workflow (parked → completed → voided)
 - `ticketLines`: Line items linking materials, weights, containers, and amounts
 - `shipments`: Shipping records for processor submissions
 - `auditTrail`: Comprehensive audit logging for CalRecycle compliance
 
+**Materials Catalog (44 CalRecycle 2025 Materials):**
+- **Plastics (#1-#7):** 7 types × 4 variants (SW/SC Small/SC Large/SP) = 28 materials
+  - #1 PETE: $1.60/lb (SW), $0.00 (SC), $0.00 (SP)
+  - #2 HDPE Clear: $0.68/lb (SW), $0.00 (SC), $0.00 (SP)
+  - #3 PVC: $0.63/lb (SW), $0.00 (SC), $0.00 (SP)
+  - #4 LDPE: $0.63/lb (SW), $0.00 (SC), $0.00 (SP)
+  - #5 PP: $0.63/lb (SW), $0.00 (SC), $0.00 (SP)
+  - #6 PS: $0.63/lb (SW), $0.00 (SC), $0.00 (SP)
+  - #7 Other: $0.63/lb (SW), $0.00 (SC), $0.00 (SP)
+- **Metals:** Aluminum & Bi-Metal × 4 variants each = 8 materials
+  - Aluminum Cans: $1.69/lb (SW), $0.00 (SC), $0.00 (SP)
+  - Bi-Metal Cans: $1.69/lb (SW), $0.00 (SC), $0.00 (SP)
+- **Glass:** CRV Glass × 4 variants = 4 materials
+  - CRV Glass: $0.091/lb (SW), $0.00 (SC), $0.00 (SP)
+- **WDS (Wine & Distilled Spirits):** 4 container types = 4 materials
+  - Bag-in-Box, Paperboard Carton, BBP, Multi-Layer Pouch: $0.25/EA (flat rate)
+
 **Material Basis Types:**
-- SW (Scrap Weight): Weight-based pricing
-- SC (Small/Large Container): Count-based with $0.05/$0.10 CRV rates
+- SW (Scrap Weight): Weight-based pricing per pound
+- SC (Small/Large Container): Count-based with $0.05 (small) / $0.10 (large) CRV rates
 - SP (Special Processing): $0 rate for non-standard materials
+
+**Role-Based Material Editing:**
+- Only rc_owner and rc_manager can create/edit materials (enforced at API level)
+- All users can view materials catalog
+- Audit trail automatically logs all material changes
 
 ### API Architecture
 
@@ -104,7 +127,7 @@ Preferred communication style: Simple, everyday language.
 
 **Resource Endpoints:**
 - `/api/customers`: CRUD operations with driver license lookup
-- `/api/materials`: Material catalog management
+- `/api/materials`: Material catalog management (GET: all users, POST/PATCH: rc_owner/rc_manager only)
 - `/api/tickets`: Ticket lifecycle (create, park, complete, void, clone)
 - `/api/tickets/parked`: Real-time parked ticket queue for cashier
 - `/api/reports/*`: Report generation endpoints
@@ -223,3 +246,29 @@ Preferred communication style: Simple, everyday language.
 - esbuild for production backend bundling
 - Drizzle Kit for database migrations
 - Vite plugins for Replit integration
+## Recent Changes
+
+### October 31, 2025 - CalRecycle 2025 Materials Catalog Implementation
+**Status:** ✅ Complete and Production-Ready
+
+**Implemented:**
+- Complete CalRecycle 2025 materials catalog with all 44 materials
+- 3-decimal precision for rates (supports $0.091 glass rate)
+- Role-based editing permissions (rc_owner/rc_manager only)
+- Frontend UI permissions hiding edit controls from buyers/cashiers
+- Session-based authentication for API authorization
+- Audit trail logging for all material changes
+- Proper EA vs lb labeling based on material basis type
+
+**Files Modified:**
+- `server/seed.ts` - Added all 44 CalRecycle 2025 materials
+- `server/seed-materials.ts` - Created upsert script for material catalog
+- `server/routes.ts` - Added role-based permissions to POST/PATCH materials, fixed session storage
+- `shared/schema.ts` - Changed material rates from decimal(10,2) to decimal(10,3)
+- `client/src/pages/MaterialsCatalog.tsx` - Added role-based UI permissions, fixed display precision
+- `client/src/pages/BuyerStation.tsx` - Fixed material rate display precision
+
+**Testing Recommendations:**
+1. Visual QA: Verify glass rate displays as $0.091 (not $0.09)
+2. Regression test: Add test coverage for materials precision
+3. Document rate-formatting utility for consistency

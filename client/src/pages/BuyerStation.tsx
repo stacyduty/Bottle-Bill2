@@ -314,7 +314,7 @@ export default function BuyerStation() {
                   <SelectContent>
                     {materials.map((mat) => (
                       <SelectItem key={mat.code} value={mat.code}>
-                        {mat.code} - {mat.name} (${mat.rate}/lb)
+                        {mat.code} - {mat.name} (${parseFloat(mat.rate).toFixed(3)}/{mat.basis === 'SC' ? 'EA' : 'lb'})
                       </SelectItem>
                     ))}
                   </SelectContent>

@@ -100,6 +100,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (!isValidPassword) {
         return res.status(401).json({ error: "Invalid credentials" });
       }
+
+      // Store user in session for authentication
+      (req as any).session.user = {
+        id: user.id,
+        username: user.username,
+        firstName: user.firstName,
+        lastName: user.lastName,
+        role: user.role,
+        tenantId: user.tenantId,
+      };
       
       res.json({
         user: {
@@ -170,6 +180,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post("/api/materials", async (req, res) => {
     try {
+      // Only rc_owner and rc_manager can create materials
+      const user = (req as any).session?.user;
+      if (!user || (user.role !== "rc_owner" && user.role !== "rc_manager")) {
+        return res.status(403).json({ error: "Only owners and managers can manage materials" });
+      }
+
       const materialData = materialSchema.parse(req.body);
       const tenantId = getTenantId(req);
 
@@ -181,7 +197,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Audit log
       await storage.createAuditLog({
         tenantId,
-        userId: req.body.userId || "system",
+        userId: user.id,
         category: "material_update",
         action: "Material created",
         entityType: "material",
@@ -197,6 +213,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.patch("/api/materials/:id", async (req, res) => {
     try {
+      // Only rc_owner and rc_manager can edit material prices
+      const user = (req as any).session?.user;
+      if (!user || (user.role !== "rc_owner" && user.role !== "rc_manager")) {
+        return res.status(403).json({ error: "Only owners and managers can edit material prices" });
+      }
+
       const materialData = materialSchema.partial().parse(req.body);
       const material = await storage.updateMaterial(req.params.id, materialData);
       
@@ -208,7 +230,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const tenantId = getTenantId(req);
       await storage.createAuditLog({
         tenantId,
-        userId: req.body.userId || "system",
+        userId: user.id,
         category: "material_update",
         action: "Material updated",
         entityType: "material",
