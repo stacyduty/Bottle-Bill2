@@ -112,6 +112,21 @@
     "recentActivity": "Recent Activity",
     "quickActions": "Quick Actions"
   },
+  "drawer": {
+    "title": "Cash Drawer",
+    "open": "Open",
+    "closed": "Closed",
+    "openDrawer": "Open Cash Drawer",
+    "closeDrawer": "Close Cash Drawer",
+    "balance": "Balance",
+    "expected": "Expected Cash",
+    "actual": "Actual Cash",
+    "shortage": "Shortage",
+    "lowBalance": "Low Balance Warning",
+    "openingCash": "Opening Cash",
+    "transactions": "Transactions",
+    "notes": "Notes"
+  },
   "common": {
     "loading": "Loading...",
     "error": "Error",

@@ -6,6 +6,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { I18nProvider } from "@/lib/i18n";
 import { BottomNav } from "@/components/BottomNav";
 import { LanguageToggle } from "@/components/LanguageToggle";
+import { CashDrawerStatus } from "@/components/CashDrawerStatus";
 import { Button } from "@/components/ui/button";
 import { LogOut, Menu } from "lucide-react";
 import Landing from "@/pages/Landing";
@@ -49,6 +50,7 @@ function AuthenticatedLayout({ children }: { children: React.ReactNode }) {
             </div>
           </div>
           <div className="flex items-center gap-3">
+            <CashDrawerStatus />
             <LanguageToggle />
             <Button
               variant="ghost"

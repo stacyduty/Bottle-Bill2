@@ -112,6 +112,21 @@
     "recentActivity": "Actividad Reciente",
     "quickActions": "Acciones Rápidas"
   },
+  "drawer": {
+    "title": "Caja Registradora",
+    "open": "Abierta",
+    "closed": "Cerrada",
+    "openDrawer": "Abrir Caja",
+    "closeDrawer": "Cerrar Caja",
+    "balance": "Balance",
+    "expected": "Efectivo Esperado",
+    "actual": "Efectivo Real",
+    "shortage": "Faltante",
+    "lowBalance": "Advertencia de Saldo Bajo",
+    "openingCash": "Efectivo Inicial",
+    "transactions": "Transacciones",
+    "notes": "Notas"
+  },
   "common": {
     "loading": "Cargando...",
     "error": "Error",
