@@ -8,6 +8,7 @@ import { BottomNav } from "@/components/BottomNav";
 import { LanguageToggle } from "@/components/LanguageToggle";
 import { Button } from "@/components/ui/button";
 import { LogOut, Menu } from "lucide-react";
+import Landing from "@/pages/Landing";
 import Login from "@/pages/Login";
 import Dashboard from "@/pages/Dashboard";
 import BuyerStation from "@/pages/BuyerStation";
@@ -92,13 +93,15 @@ function Router() {
 
   return (
     <Switch>
-      <Route path="/login" component={Login} />
-      
-      {/* Redirect root to dashboard or login */}
+      {/* Public Landing Page */}
       <Route path="/">
-        {isAuthenticated ? <Redirect to="/dashboard" /> : <Redirect to="/login" />}
+        {isAuthenticated ? <Redirect to="/dashboard" /> : <Landing />}
       </Route>
 
+      {/* Public Login */}
+      <Route path="/login" component={Login} />
+      
+      {/* Private App Routes */}
       <PrivateRoute path="/dashboard" component={Dashboard} />
       <PrivateRoute path="/buyer" component={BuyerStation} />
       <PrivateRoute path="/cashier" component={CashierTerminal} />
