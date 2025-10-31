@@ -13,6 +13,7 @@ import {
   cashDrawers,
   cashDrawerTransactions,
   timeCards,
+  locations,
   type User,
   type InsertUser,
   type Tenant,
@@ -36,6 +37,8 @@ import {
   type InsertCashDrawerTransaction,
   type TimeCard,
   type InsertTimeCard,
+  type Location,
+  type InsertLocation,
 } from "@shared/schema";
 
 export interface IStorage {
@@ -43,6 +46,9 @@ export interface IStorage {
   getUser(id: string): Promise<User | undefined>;
   getUserByUsername(username: string): Promise<User | undefined>;
   createUser(user: InsertUser): Promise<User>;
+  getAllUsers(tenantId: string): Promise<User[]>;
+  updateUser(id: string, user: Partial<User>): Promise<User | undefined>;
+  updateUserPassword(id: string, hashedPassword: string): Promise<User | undefined>;
   
   // Customers
   getCustomer(id: string): Promise<Customer | undefined>;
@@ -97,6 +103,12 @@ export interface IStorage {
   updateTimeCard(id: string, timeCard: Partial<TimeCard>): Promise<TimeCard | undefined>;
   getTimeCardHistory(userId: string, tenantId: string, from?: Date, to?: Date): Promise<TimeCard[]>;
   getAllActiveTimeCards(tenantId: string): Promise<TimeCard[]>;
+  
+  // Locations
+  getAllLocations(tenantId: string): Promise<Location[]>;
+  getLocation(id: string): Promise<Location | undefined>;
+  createLocation(location: InsertLocation): Promise<Location>;
+  updateLocation(id: string, location: Partial<Location>): Promise<Location | undefined>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -114,6 +126,32 @@ export class DatabaseStorage implements IStorage {
   async createUser(insertUser: InsertUser): Promise<User> {
     const [user] = await db.insert(users).values(insertUser).returning();
     return user;
+  }
+
+  async getAllUsers(tenantId: string): Promise<User[]> {
+    return await db
+      .select()
+      .from(users)
+      .where(eq(users.tenantId, tenantId))
+      .orderBy(users.createdAt);
+  }
+
+  async updateUser(id: string, userData: Partial<User>): Promise<User | undefined> {
+    const [user] = await db
+      .update(users)
+      .set(userData)
+      .where(eq(users.id, id))
+      .returning();
+    return user || undefined;
+  }
+
+  async updateUserPassword(id: string, hashedPassword: string): Promise<User | undefined> {
+    const [user] = await db
+      .update(users)
+      .set({ password: hashedPassword })
+      .where(eq(users.id, id))
+      .returning();
+    return user || undefined;
   }
 
   // Customers
@@ -474,6 +512,34 @@ export class DatabaseStorage implements IStorage {
         eq(timeCards.status, "clocked_in" as any)
       ))
       .orderBy(desc(timeCards.clockIn));
+  }
+
+  // Locations
+  async getAllLocations(tenantId: string): Promise<Location[]> {
+    return await db
+      .select()
+      .from(locations)
+      .where(eq(locations.tenantId, tenantId))
+      .orderBy(locations.createdAt);
+  }
+
+  async getLocation(id: string): Promise<Location | undefined> {
+    const [location] = await db.select().from(locations).where(eq(locations.id, id));
+    return location || undefined;
+  }
+
+  async createLocation(insertLocation: InsertLocation): Promise<Location> {
+    const [location] = await db.insert(locations).values(insertLocation).returning();
+    return location;
+  }
+
+  async updateLocation(id: string, locationData: Partial<Location>): Promise<Location | undefined> {
+    const [location] = await db
+      .update(locations)
+      .set(locationData)
+      .where(eq(locations.id, id))
+      .returning();
+    return location || undefined;
   }
 }
 
