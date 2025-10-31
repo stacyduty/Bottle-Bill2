@@ -103,11 +103,10 @@ export default function MaterialsCatalog() {
     const materialData = {
       code: formData.code.toUpperCase(),
       name: formData.name,
-      rate: parseFloat(formData.rate),
+      rate: formData.rate,
       basis: formData.basis,
-      smallCrv: parseFloat(formData.smallCrv),
-      largeCrv: parseFloat(formData.largeCrv),
-      isActive: true,
+      smallContainerCrv: formData.smallCrv,
+      largeContainerCrv: formData.largeCrv,
     };
 
     saveMutation.mutate(materialData);

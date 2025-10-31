@@ -1,10 +1,11 @@
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { FileText, Download, Mail, Calendar } from "lucide-react";
+import { FileText, Download, Mail, Calendar, Loader2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 
 export default function Reports() {
@@ -13,6 +14,20 @@ export default function Reports() {
   const [dateRange, setDateRange] = useState({
     from: new Date().toISOString().split("T")[0],
     to: new Date().toISOString().split("T")[0],
+  });
+
+  // Fetch tickets for the selected date range
+  const { data: ticketsData, isLoading } = useQuery({
+    queryKey: ["/api/reports/tickets", dateRange],
+    queryFn: async () => {
+      const params = new URLSearchParams({
+        startDate: dateRange.from,
+        endDate: dateRange.to,
+      });
+      const res = await fetch(`/api/reports/tickets?${params}`);
+      if (!res.ok) throw new Error("Failed to fetch tickets");
+      return res.json();
+    },
   });
 
   const reports = [
@@ -67,24 +82,36 @@ export default function Reports() {
   ];
 
   const handleGenerateReport = (reportId: string) => {
+    const tickets = ticketsData || [];
+    const count = tickets.length;
+    
     toast({
       title: "Generating Report",
-      description: `${reportId.toUpperCase()} for ${dateRange.from} to ${dateRange.to}`,
+      description: `${reportId.toUpperCase()} with ${count} transactions for ${dateRange.from} to ${dateRange.to}`,
     });
+    
+    // In real implementation, this would generate downloadable CSV/PDF
   };
 
   const handleExportAll = () => {
+    const tickets = ticketsData || [];
+    const count = tickets.length;
+    
     toast({
       title: "Exporting Audit Packet",
-      description: "All reports are being generated...",
+      description: `Generating all 6 reports with ${count} transactions...`,
     });
+    
+    // In real implementation, this would zip all reports
   };
 
   const handleEmailReport = (reportId: string) => {
     toast({
       title: "Sending Email",
-      description: `${reportId.toUpperCase()} will be emailed`,
+      description: `${reportId.toUpperCase()} will be emailed via SendGrid`,
     });
+    
+    // In real implementation, this would call SendGrid API
   };
 
   return (
@@ -103,9 +130,18 @@ export default function Reports() {
         {/* Date Range Selector */}
         <Card className="border-2">
           <CardHeader>
-            <div className="flex items-center gap-2">
-              <Calendar className="w-5 h-5" />
-              <h2 className="text-xl font-bold">{t("reports.dateRange")}</h2>
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Calendar className="w-5 h-5" />
+                <h2 className="text-xl font-bold">{t("reports.dateRange")}</h2>
+              </div>
+              {isLoading ? (
+                <Loader2 className="w-5 h-5 animate-spin text-muted-foreground" />
+              ) : (
+                <p className="text-sm text-muted-foreground">
+                  {ticketsData?.length || 0} transactions found
+                </p>
+              )}
             </div>
           </CardHeader>
           <CardContent>
