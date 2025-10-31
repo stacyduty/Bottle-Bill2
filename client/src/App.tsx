@@ -34,23 +34,23 @@ function AuthenticatedLayout({ children }: { children: React.ReactNode }) {
     <div className="min-h-screen flex flex-col">
       {/* Top Header */}
       <header className="sticky top-0 z-40 bg-card border-b-2 border-primary">
-        <div className="flex items-center justify-between p-4">
-          <div className="flex items-center gap-3">
-            <div className="w-12 h-12 rounded-lg flex items-center justify-center">
+        <div className="flex items-center justify-between px-3 py-2 md:p-4">
+          <div className="flex items-center gap-2">
+            <div className="w-10 h-10 md:w-12 md:h-12 rounded-lg flex items-center justify-center">
               <img 
                 src="/logo-buzz.png" 
                 alt="BUZZ"
-                className="w-12 h-12 object-contain transform -rotate-6"
+                className="w-10 h-10 md:w-12 md:h-12 object-contain transform -rotate-6"
               />
             </div>
-            <div className="hidden md:block">
-              <h1 className="text-xl font-black font-display text-primary">
+            <div>
+              <h1 className="text-sm md:text-xl font-black font-display text-primary leading-tight">
                 BottleBill.app
               </h1>
-              <p className="text-xs text-foreground">with BUZZ AI</p>
+              <p className="text-[9px] md:text-xs text-foreground leading-tight">with BUZZ AI</p>
             </div>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-1 md:gap-3">
             <CashDrawerStatus />
             <LanguageToggle />
             <Button

@@ -1,44 +1,97 @@
 import { Link, useLocation } from "wouter";
-import { Home, Scale, DollarSign, Wallet, Clock, FileText, Bot } from "lucide-react";
+import { Home, Scale, DollarSign, Wallet, Clock, FileText, MoreHorizontal } from "lucide-react";
 import { useTranslation } from "@/lib/i18n";
+import { useState } from "react";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 
 export function BottomNav() {
   const [location] = useLocation();
   const { t } = useTranslation();
 
-  const navItems = [
+  // Primary navigation items (always visible)
+  const primaryNavItems = [
     { icon: Home, label: t("nav.dashboard"), href: "/dashboard", testId: "nav-dashboard" },
     { icon: Scale, label: t("nav.buyer"), href: "/buyer", testId: "nav-buyer" },
     { icon: DollarSign, label: t("nav.cashier"), href: "/cashier", testId: "nav-cashier" },
     { icon: Wallet, label: t("nav.cashDrawer"), href: "/cash-drawer", testId: "nav-cash-drawer" },
+  ];
+
+  // Secondary navigation items (in overflow menu)
+  const secondaryNavItems = [
     { icon: Clock, label: t("nav.timeCard"), href: "/time-card", testId: "nav-time-card" },
     { icon: FileText, label: t("nav.reports"), href: "/reports", testId: "nav-reports" },
   ];
 
+  const allNavItems = [...primaryNavItems, ...secondaryNavItems];
+  const isSecondaryActive = secondaryNavItems.some(item => location === item.href);
+
   return (
-    <nav className="fixed bottom-0 left-0 right-0 bg-card border-t-2 border-primary md:hidden z-50">
-      <div className="flex justify-around items-center min-h-[64px]">
-        {navItems.map((item) => {
+    <nav className="fixed bottom-0 left-0 right-0 bg-card border-t-2 border-primary md:hidden z-50 safe-area-inset-bottom">
+      <div className="flex justify-around items-center h-16">
+        {primaryNavItems.map((item) => {
           const Icon = item.icon;
           const isActive = location === item.href;
           return (
             <Link key={item.href} href={item.href}>
               <button
-                className={`flex flex-col items-center justify-center gap-1 min-h-[64px] min-w-[64px] px-2 py-2 transition-all hover-elevate ${
+                className={`flex flex-col items-center justify-center gap-0.5 h-16 min-w-[60px] px-1 transition-all ${
                   isActive
-                    ? "text-primary bg-primary/10"
+                    ? "text-primary"
                     : "text-muted-foreground"
                 }`}
                 data-testid={item.testId}
               >
-                <Icon className={`${isActive ? "w-7 h-7" : "w-6 h-6"}`} />
-                <span className={`text-xs font-bold ${isActive ? "text-primary" : ""}`}>
+                <Icon className={`${isActive ? "w-6 h-6" : "w-5 h-5"}`} />
+                <span className={`text-[10px] font-semibold leading-tight text-center ${isActive ? "text-primary" : ""}`}>
                   {item.label}
                 </span>
               </button>
             </Link>
           );
         })}
+        
+        {/* More Menu */}
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button
+              className={`flex flex-col items-center justify-center gap-0.5 h-16 min-w-[60px] px-1 transition-all ${
+                isSecondaryActive
+                  ? "text-primary"
+                  : "text-muted-foreground"
+              }`}
+              data-testid="nav-more"
+            >
+              <MoreHorizontal className={`${isSecondaryActive ? "w-6 h-6" : "w-5 h-5"}`} />
+              <span className={`text-[10px] font-semibold leading-tight ${isSecondaryActive ? "text-primary" : ""}`}>
+                More
+              </span>
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="mb-2">
+            {secondaryNavItems.map((item) => {
+              const Icon = item.icon;
+              const isActive = location === item.href;
+              return (
+                <Link key={item.href} href={item.href}>
+                  <DropdownMenuItem
+                    className={`flex items-center gap-3 cursor-pointer ${
+                      isActive ? "bg-primary/10 text-primary" : ""
+                    }`}
+                    data-testid={item.testId}
+                  >
+                    <Icon className="w-5 h-5" />
+                    <span className="font-medium">{item.label}</span>
+                  </DropdownMenuItem>
+                </Link>
+              );
+            })}
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
     </nav>
   );
