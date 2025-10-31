@@ -47,7 +47,14 @@ export const auditCategory = pgEnum("audit_category", [
   "ticket_clone",
   "material_update",
   "shipment_create",
-  "user_action"
+  "user_action",
+  "drawer_open",
+  "drawer_close"
+]);
+
+export const cashDrawerStatus = pgEnum("cash_drawer_status", [
+  "open",
+  "closed"
 ]);
 
 // Tables
@@ -84,6 +91,7 @@ export const users = pgTable("users", {
   role: userRole("role").notNull(),
   tenantId: varchar("tenant_id").references(() => tenants.id).notNull(),
   managerPin: text("manager_pin"), // Only for managers
+  hasCashDrawerAccess: boolean("has_cash_drawer_access").notNull().default(false),
   isActive: boolean("is_active").notNull().default(true),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
@@ -223,6 +231,42 @@ export const invoices = pgTable("invoices", {
   createdIdx: index("invoices_created_idx").on(table.createdAt),
 }));
 
+export const cashDrawers = pgTable("cash_drawers", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  tenantId: varchar("tenant_id").references(() => tenants.id).notNull(),
+  userId: varchar("user_id").references(() => users.id).notNull(),
+  status: cashDrawerStatus("status").notNull().default("open"),
+  startingCash: decimal("starting_cash", { precision: 10, scale: 2 }).notNull().default("0"),
+  expectedCash: decimal("expected_cash", { precision: 10, scale: 2 }).notNull().default("0"),
+  actualCash: decimal("actual_cash", { precision: 10, scale: 2 }),
+  shortage: decimal("shortage", { precision: 10, scale: 2 }),
+  notes: text("notes"),
+  openedAt: timestamp("opened_at").notNull().defaultNow(),
+  closedAt: timestamp("closed_at"),
+  closedBy: varchar("closed_by").references(() => users.id),
+}, (table) => ({
+  tenantIdx: index("cash_drawers_tenant_idx").on(table.tenantId),
+  userIdx: index("cash_drawers_user_idx").on(table.userId),
+  statusIdx: index("cash_drawers_status_idx").on(table.status),
+  openedIdx: index("cash_drawers_opened_idx").on(table.openedAt),
+}));
+
+export const cashDrawerTransactions = pgTable("cash_drawer_transactions", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  drawerId: varchar("drawer_id").references(() => cashDrawers.id, { onDelete: "cascade" }).notNull(),
+  tenantId: varchar("tenant_id").references(() => tenants.id).notNull(),
+  type: text("type").notNull(), // "ticket_payment", "starting_cash", "adjustment", "cash_in", "cash_out"
+  amount: decimal("amount", { precision: 10, scale: 2 }).notNull(),
+  ticketId: varchar("ticket_id").references(() => tickets.id),
+  description: text("description"),
+  createdBy: varchar("created_by").references(() => users.id).notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (table) => ({
+  drawerIdx: index("cash_drawer_transactions_drawer_idx").on(table.drawerId),
+  tenantIdx: index("cash_drawer_transactions_tenant_idx").on(table.tenantId),
+  typeIdx: index("cash_drawer_transactions_type_idx").on(table.type),
+}));
+
 // Relations
 export const tenantsRelations = relations(tenants, ({ many }) => ({
   users: many(users),
@@ -332,6 +376,41 @@ export const invoicesRelations = relations(invoices, ({ one }) => ({
   }),
 }));
 
+export const cashDrawersRelations = relations(cashDrawers, ({ one, many }) => ({
+  tenant: one(tenants, {
+    fields: [cashDrawers.tenantId],
+    references: [tenants.id],
+  }),
+  user: one(users, {
+    fields: [cashDrawers.userId],
+    references: [users.id],
+  }),
+  closedByUser: one(users, {
+    fields: [cashDrawers.closedBy],
+    references: [users.id],
+  }),
+  transactions: many(cashDrawerTransactions),
+}));
+
+export const cashDrawerTransactionsRelations = relations(cashDrawerTransactions, ({ one }) => ({
+  drawer: one(cashDrawers, {
+    fields: [cashDrawerTransactions.drawerId],
+    references: [cashDrawers.id],
+  }),
+  tenant: one(tenants, {
+    fields: [cashDrawerTransactions.tenantId],
+    references: [tenants.id],
+  }),
+  ticket: one(tickets, {
+    fields: [cashDrawerTransactions.ticketId],
+    references: [tickets.id],
+  }),
+  createdByUser: one(users, {
+    fields: [cashDrawerTransactions.createdBy],
+    references: [users.id],
+  }),
+}));
+
 // Zod Schemas
 export const insertTenantSchema = createInsertSchema(tenants).omit({ id: true, createdAt: true });
 export const insertUserSchema = createInsertSchema(users).omit({ id: true, createdAt: true });
@@ -348,6 +427,8 @@ export const insertTicketLineSchema = createInsertSchema(ticketLines).omit({ id:
 export const insertShipmentSchema = createInsertSchema(shipments).omit({ id: true, createdAt: true });
 export const insertAuditTrailSchema = createInsertSchema(auditTrail).omit({ id: true, createdAt: true });
 export const insertInvoiceSchema = createInsertSchema(invoices).omit({ id: true, createdAt: true });
+export const insertCashDrawerSchema = createInsertSchema(cashDrawers).omit({ id: true, openedAt: true, closedAt: true });
+export const insertCashDrawerTransactionSchema = createInsertSchema(cashDrawerTransactions).omit({ id: true, createdAt: true });
 
 // Types
 export type Tenant = typeof tenants.$inferSelect;
@@ -376,6 +457,12 @@ export type InsertAuditTrail = z.infer<typeof insertAuditTrailSchema>;
 
 export type Invoice = typeof invoices.$inferSelect;
 export type InsertInvoice = z.infer<typeof insertInvoiceSchema>;
+
+export type CashDrawer = typeof cashDrawers.$inferSelect;
+export type InsertCashDrawer = z.infer<typeof insertCashDrawerSchema>;
+
+export type CashDrawerTransaction = typeof cashDrawerTransactions.$inferSelect;
+export type InsertCashDrawerTransaction = z.infer<typeof insertCashDrawerTransactionSchema>;
 
 // Extended types for frontend use
 export type TicketWithDetails = Ticket & {
