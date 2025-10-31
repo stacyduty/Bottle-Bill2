@@ -119,7 +119,7 @@ export default function OwnerConsole() {
   // User mutations
   const createUserMutation = useMutation({
     mutationFn: (data: z.infer<typeof userFormSchema>) =>
-      apiRequest("/api/admin/users", "POST", data),
+      apiRequest("POST", "/api/admin/users", data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/admin/users"] });
       setUserDialogOpen(false);
@@ -132,7 +132,7 @@ export default function OwnerConsole() {
 
   const updateUserMutation = useMutation({
     mutationFn: ({ id, data }: { id: string; data: any }) =>
-      apiRequest(`/api/admin/users/${id}`, "PATCH", data),
+      apiRequest("PATCH", `/api/admin/users/${id}`, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/admin/users"] });
       setUserDialogOpen(false);
@@ -146,7 +146,7 @@ export default function OwnerConsole() {
 
   const toggleUserStatusMutation = useMutation({
     mutationFn: ({ id, isActive }: { id: string; isActive: boolean }) =>
-      apiRequest(`/api/admin/users/${id}/toggle-status`, "POST", { isActive }),
+      apiRequest("POST", `/api/admin/users/${id}/toggle-status`, { isActive }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/admin/users"] });
       toast({ title: "User status updated" });
@@ -159,7 +159,7 @@ export default function OwnerConsole() {
   // Location mutations
   const createLocationMutation = useMutation({
     mutationFn: (data: z.infer<typeof locationFormSchema>) =>
-      apiRequest("/api/admin/locations", "POST", data),
+      apiRequest("POST", "/api/admin/locations", data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/admin/locations"] });
       setLocationDialogOpen(false);
@@ -172,7 +172,7 @@ export default function OwnerConsole() {
 
   const updateLocationMutation = useMutation({
     mutationFn: ({ id, data }: { id: string; data: any }) =>
-      apiRequest(`/api/admin/locations/${id}`, "PATCH", data),
+      apiRequest("PATCH", `/api/admin/locations/${id}`, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/admin/locations"] });
       setLocationDialogOpen(false);
@@ -186,7 +186,7 @@ export default function OwnerConsole() {
 
   const toggleLocationStatusMutation = useMutation({
     mutationFn: ({ id, active }: { id: string; active: boolean }) =>
-      apiRequest(`/api/admin/locations/${id}/toggle-status`, "POST", { active }),
+      apiRequest("POST", `/api/admin/locations/${id}/toggle-status`, { active }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/admin/locations"] });
       toast({ title: "Location status updated" });

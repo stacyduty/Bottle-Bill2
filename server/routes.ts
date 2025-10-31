@@ -17,6 +17,7 @@ import {
   updateUserAdminSchema,
   updateUserPasswordSchema,
   insertLocationSchema,
+  insertLocationAdminSchema,
   updateLocationSchema,
 } from "@shared/schema";
 import { eq, desc } from "drizzle-orm";
@@ -1250,7 +1251,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       if (!requireOwner(req, res)) return;
       
-      const locationData = insertLocationSchema.parse(req.body);
+      const locationData = insertLocationAdminSchema.parse(req.body);
       const tenantId = getTenantId(req);
       const user = (req as any).session?.user;
 

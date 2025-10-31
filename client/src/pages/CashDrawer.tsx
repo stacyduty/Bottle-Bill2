@@ -98,6 +98,7 @@ export default function CashDrawer() {
   const closeDrawerMutation = useMutation({
     mutationFn: async (data: typeof closeDrawerData & { drawerId: string }) => {
       const res = await apiRequest("POST", "/api/cash-drawer/close", {
+        drawerId: data.drawerId,
         actualCash: data.actualCash,
         notes: data.notes || undefined,
       });

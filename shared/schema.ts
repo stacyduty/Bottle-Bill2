@@ -524,6 +524,16 @@ export const updateUserPasswordSchema = z.object({
   newPassword: z.string().min(8),
 });
 
+export const insertLocationAdminSchema = z.object({
+  name: z.string().min(1),
+  address: z.string().default(""),
+  city: z.string().default(""),
+  state: z.string().default("CA"),
+  zip: z.string().default(""),
+  rcNumberSuffix: z.string().min(1),
+  active: z.boolean().default(true),
+});
+
 export const updateLocationSchema = z.object({
   name: z.string().min(1).optional(),
   address: z.string().optional(),
