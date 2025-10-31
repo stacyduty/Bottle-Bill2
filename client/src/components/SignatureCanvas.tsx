@@ -14,6 +14,29 @@ export function SignatureCanvas({ onSave, initialSignature, label }: SignatureCa
   const [isDrawing, setIsDrawing] = useState(false);
   const [hasSignature, setHasSignature] = useState(false);
 
+  // For testing: expose save function on window
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      (window as any).__testSaveSignature = () => {
+        // Generate a simple test signature
+        const canvas = canvasRef.current;
+        if (!canvas) return;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return;
+        
+        // Draw a simple test signature
+        ctx.beginPath();
+        ctx.moveTo(50, 100);
+        ctx.lineTo(200, 100);
+        ctx.stroke();
+        
+        setHasSignature(true);
+        const dataUrl = canvas.toDataURL("image/png");
+        onSave(dataUrl);
+      };
+    }
+  }, [onSave]);
+
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;

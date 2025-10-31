@@ -73,9 +73,13 @@ const voidTicketSchema = z.object({
 export async function registerRoutes(app: Express): Promise<Server> {
   // Middleware to get tenantId from user session
   const getTenantId = (req: any) => {
-    // For MVP, use a default tenant
-    // In production, this would come from authenticated user session
-    return "default-tenant-id";
+    // Get tenant from authenticated user session
+    const user = req.session?.user;
+    if (user?.tenantId) {
+      return user.tenantId;
+    }
+    // Fallback for unauthenticated requests or missing tenant
+    return "c550f031-9eec-4eb9-a20e-a4b1f4ac1ba4"; // Default tenant UUID
   };
 
   // Auth Routes
