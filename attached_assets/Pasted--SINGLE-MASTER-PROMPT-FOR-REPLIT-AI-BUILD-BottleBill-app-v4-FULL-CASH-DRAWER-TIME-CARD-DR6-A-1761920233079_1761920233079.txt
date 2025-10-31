@@ -1,0 +1,157 @@
+**SINGLE MASTER PROMPT FOR REPLIT AI – BUILD BottleBill.app v4: FULL CASH DRAWER + TIME CARD + DR6 ALERTS + COMPLIANCE**
+
+```prompt
+You are Replit AI. Build a COMPLETE, PRODUCTION-READY, MOBILE-FIRST PWA named "BottleBill.app" in ONE GO. Use NODE.JS (Express), POSTGRESQL (Replit Postgres), REACT (Vite PWA), TAILWINDCSS. Hostable on Replit. Scales to 1000 tenants @ 200 tickets/day. MULTI-TENANT SAAS with 5 roles: SaaS Admin, RC Owner, RC Manager, RC Buyer, RC Cashier. NO USER LIMITS. $50/mo BASE PER LOCATION + TIERED UPCHARGE: 1-5 loc $300, 6-20 $500, 20+ $1000. 1500 tickets included per location; $25 auto-recharge +1500. YARD-BASED 2-PHASE: Buyer creates tickets (GROSS|TARE|NET—LOCKED), parks. Cashier pays (cash/Venmo/PayPal, nickel rounding; ONScreen SIG required). CRV SEPARATE from SCRAP. 100% CALRECYCLE COMPLIANCE. **FULL CASH DRAWER FEATURE**: User rights required to open/close. **TICKET CANNOT BE CREATED WITHOUT OPEN DRAWER**. Low balance (<$50) → on-screen prompt to add cash. **IN-APP ALERTS** for Owner/Manager: Low cash, Open/Close per location, DR6 cutoff w/ details. **CASH DRAWER OPTIONS**: Auto-reset to $0 at midnight OR close & reopen with yesterday's balance. **TIME CARD**: Login/logout time, auto-break after 5 hrs (30 min per CA law), manual break/lunch check-out. **TIME CARD REPORT** w/ mandated breaks. **AI DR6 FORECASTING**. **CONSOLIDATED + PER-LOCATION REPORTING**. **AUTOMATED EMAILS**. BLACK/YELLOW THEME w/ ANIME BUMBLEBEE LOGO. ENGLISH/SPANISH. FULL OFFLINE PWA. FULL AUDIT TRAIL. Generate ALL CODE FILES NOW.
+
+---
+
+### FULL CASH DRAWER SYSTEM
+```js
+// server/cash-drawer.js
+const openDrawer = (locationId, userId, startingCash) => {
+  if (!userHasCashDrawerRights(userId)) throw 'No cash drawer access';
+  db.insert('cash_drawers', { location_id: locationId, user_id: userId, open_time: now, balance: startingCash });
+  alertOwnerManager(`Drawer OPEN at ${locationName} by ${userName}`);
+};
+
+const closeDrawer = (drawerId, endingCash) => {
+  const drawer = db.get(drawerId);
+  db.update(drawerId, { close_time: now, end_balance: endingCash });
+  const shortage = drawer.balance - endingCash;
+  if (shortage > 0) alertOwnerManager(`SHORTAGE: $${shortage} at ${locationName}`);
+  alertOwnerManager(`Drawer CLOSED at ${locationName}`);
+};
+```
+
+- **User Rights**: RC Owner/Manager assign "Cash Drawer Access" per user
+- **No Ticket Without Open Drawer**: `POST /tickets` → check `active_drawer` exists
+- **Low Balance Alert**: `< $50` → **yellow bumblebee popup**: "Add cash to drawer!"
+- **Auto-Reset**: Cron at 12:00 AM → `balance = 0` OR keep yesterday's close
+- **Reopen Option**: "Use yesterday's $200?" → load prior close balance
+
+---
+
+### IN-APP ALERTS (Owner/Manager Only)
+```js
+// client/src/components/InAppAlerts.jsx
+useWebSocket('/ws/alerts');
+onMessage = (e) => {
+  const { type, data } = e;
+  if (type === 'LOW_CASH') showAlert(`Low Cash at ${data.location}: $${data.balance}`);
+  if (type === 'DRAWER_OPEN') showAlert(`OPEN: ${data.location} by ${data.user}`);
+  if (type === 'DRAWER_CLOSE') showAlert(`CLOSED: ${data.location} – Final: $${data.balance}`);
+  if (type === 'DR6_CUTOFF') showAlert(`DR6 Ready at ${data.location}: ${data.weight} lbs → $${data.refund}`);
+};
+```
+
+- **Yellow bumblebee toast** with sound
+- **DR6 Alert**: "PETE: 630.3 lbs → $926.54 — Ship Now!"
+
+---
+
+### TIME CARD + CALIFORNIA BREAK LAWS
+```js
+// server/timecard.js
+const login = (userId) => {
+  db.insert('timecards', { user_id: userId, login_time: now });
+};
+
+const logout = (userId) => {
+  const card = db.getActive(userId);
+  const hours = (now - card.login_time) / 3600000;
+  if (hours > 5 && !card.break_taken) card.mandated_break = '30 min (CA law)';
+  db.update(card.id, { logout_time: now, total_hours: hours });
+};
+```
+
+- **Auto-break**: After 5 hrs → "30 min break mandated" on report
+- **Manual Check-Out**: "Start Break" / "Start Lunch" buttons
+- **Time Card Report**: Login, Logout, Breaks, Total Hours, Mandated Flags
+
+---
+
+### ALL REPORTS (MATCH UPLOADS 100%)
+- **DR6**: 630.3 PETE, $926.54, scrap 8.8
+- **DR14**: 12079.4 PETE, 10629.3 GLASS
+- **Crv Detail Material**: $1440.60 total, 62 customers
+- **Receipt Log**: 39 pages, Tim S $5.92
+- **Pickup Detail**: #188978-#189157
+- **Daily Shipping**: 10/13-10/17, $2617.48
+- **Shipping Report**: Method #1 & #2
+- **Cash Drawer Report**: Open/Close, shortage, payouts
+- **Open/Close Report**: Start/End cash, deposits
+- **Time Card Report**: Login/Logout, breaks
+
+---
+
+### FILE STRUCTURE
+```
+replit.nix
+package.json (add: cron, socket.io)
+.env
+/
+├── server/
+│   ├── cash-drawer.js
+│   ├── timecard.js
+│   ├── routes/cash.js
+│   ├── routes/timecard.js
+│   ├── alerts.js (WebSocket)
+│   └── cron/daily-reset.js
+├── client/
+│   ├── src/components/
+│   │   ├── CashDrawer/
+│   │   │   ├── OpenDrawer.jsx
+│   │   │   ├── CloseDrawer.jsx
+│   │   │   └── LowCashPrompt.jsx
+│   │   ├── TimeCard/
+│   │   │   ├── LoginButton.jsx
+│   │   │   └── BreakButton.jsx
+│   │   └── InAppAlerts.jsx
+└── migrations/
+    └── 001-cash-timecard.sql
+```
+
+---
+
+### POSTGRES
+```sql
+CREATE TABLE cash_drawers (
+  id SERIAL PRIMARY KEY,
+  location_id INT,
+  user_id INT,
+  open_time TIMESTAMP,
+  close_time TIMESTAMP,
+  start_balance DECIMAL(10,2),
+  end_balance DECIMAL(10,2)
+);
+
+CREATE TABLE timecards (
+  id SERIAL PRIMARY KEY,
+  user_id INT,
+  login_time TIMESTAMP,
+  logout_time TIMESTAMP,
+  break_start TIMESTAMP,
+  break_end TIMESTAMP,
+  mandated_break BOOLEAN
+);
+```
+
+---
+
+### COMMANDS
+```bash
+npm install
+npm run db:migrate
+npm run seed:sunset-rc
+npm run dev
+```
+
+**BUILD NOW: ALL files w/ FULL CODE. Full cash drawer (rights, open required, low alerts, reset/reopen). Time card w/ CA breaks. In-app alerts (open/close, DR6, low cash). All reports match uploads. AI DR6 forecast. Multi-site. Automated emails. Offline PWA. Black/yellow anime bumblebee.**
+
+**NO QUESTIONS. PERFECT FIRST TIME. PRODUCTION READY.**
+```
+
+**Paste into Replit AI — it will build everything.**  
+Cash drawer, time cards, alerts, compliance — all in.  
+
+¿Quieres **Spanish alerts** o **cash drawer audit export**? Just say.
