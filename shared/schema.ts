@@ -31,7 +31,9 @@ export const ticketStatus = pgEnum("ticket_status", [
 
 export const paymentMethod = pgEnum("payment_method", [
   "cash",
-  "check"
+  "check",
+  "paypal",
+  "venmo"
 ]);
 
 export const materialBasis = pgEnum("material_basis", [
@@ -100,6 +102,9 @@ export const users = pgTable("users", {
   managerPin: text("manager_pin"), // Only for managers
   hasCashDrawerAccess: boolean("has_cash_drawer_access").notNull().default(false),
   isActive: boolean("is_active").notNull().default(true),
+  activeSessionId: varchar("active_session_id"), // For concurrent login prevention
+  lastActiveAt: timestamp("last_active_at"), // Session heartbeat timestamp
+  activeDeviceInfo: text("active_device_info"), // Browser/device fingerprint
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
@@ -152,6 +157,9 @@ export const tickets = pgTable("tickets", {
   paymentMethod: paymentMethod("payment_method"),
   paymentAmount: decimal("payment_amount", { precision: 10, scale: 2 }),
   checkNumber: text("check_number"),
+  paypalTransactionId: text("paypal_transaction_id"), // PayPal payout batch ID
+  venmoTransactionId: text("venmo_transaction_id"), // Venmo confirmation reference
+  customerPaymentIdentifier: text("customer_payment_identifier"), // Email/phone for e-payment
   voidReason: text("void_reason"),
   voidedBy: varchar("voided_by").references(() => users.id),
   voidedAt: timestamp("voided_at"),
@@ -312,6 +320,42 @@ export const locations = pgTable("locations", {
 }, (table) => ({
   tenantIdx: index("locations_tenant_idx").on(table.tenantId),
   activeIdx: index("locations_active_idx").on(table.active),
+}));
+
+export const paymentSettings = pgTable("payment_settings", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  tenantId: varchar("tenant_id").references(() => tenants.id).notNull().unique(), // One settings record per tenant
+  paypalEnabled: boolean("paypal_enabled").notNull().default(false),
+  paypalAccountEmail: text("paypal_account_email"),
+  paypalClientId: text("paypal_client_id"),
+  paypalSecretKey: text("paypal_secret_key"),
+  venmoEnabled: boolean("venmo_enabled").notNull().default(false),
+  venmoAccountUsername: text("venmo_account_username"),
+  epayThreshold: decimal("epay_threshold", { precision: 10, scale: 2 }).notNull().default("20.00"), // Tickets over this amount show e-pay options
+  defaultCash: boolean("default_cash").notNull().default(true), // Always show cash option first
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (table) => ({
+  tenantIdx: index("payment_settings_tenant_idx").on(table.tenantId),
+}));
+
+export const printerSettings = pgTable("printer_settings", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  tenantId: varchar("tenant_id").references(() => tenants.id).notNull(),
+  userId: varchar("user_id").references(() => users.id), // Optional: printer can be user-specific or tenant-wide
+  printerName: text("printer_name").notNull(),
+  printerMacAddress: text("printer_mac_address"), // For Bluetooth pairing
+  printerIpAddress: text("printer_ip_address"), // For network printers
+  printerType: text("printer_type").notNull().default("star_mc3"), // star_mc3, star_tsp, etc.
+  connectionMethod: text("connection_method").notNull().default("webprnt"), // webprnt, cloudprnt, bluetooth
+  isPaired: boolean("is_paired").notNull().default(false),
+  isDefault: boolean("is_default").notNull().default(false), // Default printer for this tenant/user
+  lastPrintedAt: timestamp("last_printed_at"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (table) => ({
+  tenantIdx: index("printer_settings_tenant_idx").on(table.tenantId),
+  userIdx: index("printer_settings_user_idx").on(table.userId),
 }));
 
 // Relations
@@ -477,6 +521,24 @@ export const locationsRelations = relations(locations, ({ one }) => ({
   }),
 }));
 
+export const paymentSettingsRelations = relations(paymentSettings, ({ one }) => ({
+  tenant: one(tenants, {
+    fields: [paymentSettings.tenantId],
+    references: [tenants.id],
+  }),
+}));
+
+export const printerSettingsRelations = relations(printerSettings, ({ one }) => ({
+  tenant: one(tenants, {
+    fields: [printerSettings.tenantId],
+    references: [tenants.id],
+  }),
+  user: one(users, {
+    fields: [printerSettings.userId],
+    references: [users.id],
+  }),
+}));
+
 // Zod Schemas
 export const insertTenantSchema = createInsertSchema(tenants).omit({ id: true, createdAt: true });
 export const insertUserSchema = createInsertSchema(users).omit({ id: true, createdAt: true });
@@ -497,6 +559,8 @@ export const insertCashDrawerSchema = createInsertSchema(cashDrawers).omit({ id:
 export const insertCashDrawerTransactionSchema = createInsertSchema(cashDrawerTransactions).omit({ id: true, createdAt: true });
 export const insertTimeCardSchema = createInsertSchema(timeCards).omit({ id: true, createdAt: true, clockIn: true });
 export const insertLocationSchema = createInsertSchema(locations).omit({ id: true, createdAt: true });
+export const insertPaymentSettingsSchema = createInsertSchema(paymentSettings).omit({ id: true, createdAt: true, updatedAt: true });
+export const insertPrinterSettingsSchema = createInsertSchema(printerSettings).omit({ id: true, createdAt: true, updatedAt: true, lastPrintedAt: true });
 
 // Admin-specific schemas for user/location management
 export const insertUserAdminSchema = z.object({
@@ -583,6 +647,12 @@ export type InsertTimeCard = z.infer<typeof insertTimeCardSchema>;
 
 export type Location = typeof locations.$inferSelect;
 export type InsertLocation = z.infer<typeof insertLocationSchema>;
+
+export type PaymentSettings = typeof paymentSettings.$inferSelect;
+export type InsertPaymentSettings = z.infer<typeof insertPaymentSettingsSchema>;
+
+export type PrinterSettings = typeof printerSettings.$inferSelect;
+export type InsertPrinterSettings = z.infer<typeof insertPrinterSettingsSchema>;
 
 // Extended types for frontend use
 export type TicketWithDetails = Ticket & {

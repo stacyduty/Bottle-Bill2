@@ -18,16 +18,17 @@ Preferred communication style: Simple, everyday language.
 
 ### Design System
 
-**UI Framework:** Custom-themed shadcn/ui components ("New York" style) with a custom HSL-based color system (yellow/gold accent), light/dark modes, and custom border radii.
-**Typography:** Primary (Inter), Accent (Poppins), Monospace (JetBrains Mono).
-**Layout:** Mobile-first responsive design with minimum touch targets, specific spacing units, single-column focus for workflows, and multi-column grids for dashboards. Bottom navigation for mobile, sidebar for desktop.
+**UI Framework:** Tablet-optimized high-visibility interface with pure black backgrounds and bright yellow borders/text for outdoor sun readability. Large touch-friendly buttons (minimum 60px targets) optimized for tablet operation.
+**Color System:** Pure black (#000000) backgrounds, bright yellow (#FFD700) borders/accents, high-contrast text for full-sun visibility. All containers wrapped in yellow borders.
+**Typography:** Large bold numbers (48px+) for weights/amounts, medium (24px) for labels, Inter/Poppins/JetBrains Mono fonts.
+**Layout:** Tablet-first responsive design with role-based home screens (Owner/Manager 4x4 grid, Buyer/Cashier 3x2 grid, Buyer 2x2 grid). Hybrid navigation: desktop sidebar + tablet/mobile bottom nav. Two-panel ticket interface (65% line items, 35% material selection/number pad).
 **Internationalization:** Context-based i18n provider with JSON translation files (en.json, es.json), LocalStorage persistence, and real-time language switching.
 
 ### Database Schema
 
 **Multi-tenant Architecture:** `tenants` table for organizations, `tenantId` in all transactional tables.
-**User Management:** Role-based access control (saas_admin, rc_owner, rc_manager, rc_buyer, rc_cashier) with manager PIN for void operations and bcrypt-hashed passwords.
-**Core Entities:** `customers`, `materials` (CalRecycle 2025 catalog, 44 materials), `tickets` (transaction workflow), `ticketLines`, `shipments`, `auditTrail`.
+**User Management:** Role-based access control (saas_admin, rc_owner, rc_manager, rc_buyer, rc_cashier) with manager PIN for void operations, bcrypt-hashed passwords, and concurrent login prevention (activeSessionId tracking). Sessions enforced via device fingerprinting with WebSocket-based logout notifications.
+**Core Entities:** `customers`, `materials` (CalRecycle 2025 catalog, 44 materials grouped by category), `tickets` (transaction workflow with PayPal/Venmo payment tracking), `ticketLines`, `shipments`, `auditTrail`, `paymentSettings` (e-payment configuration), `printerSettings` (Star Micronics MC3 BT pairing).
 **Materials Catalog:** 44 CalRecycle 2025 materials covering plastics, metals, glass, and WDS. Materials have basis types (SW for Scrap Weight, SC for Small/Large Container, SP for Special Processing). Role-based editing (rc_owner/rc_manager only) with audit logging.
 
 ### API Architecture
@@ -38,8 +39,8 @@ Preferred communication style: Simple, everyday language.
 
 ### Workflow Design
 
-**Buyer Station:** Customer ID scanning, material entry (weight/count), digital signature, parked ticket creation.
-**Cashier Terminal:** Review and complete parked tickets, signature verification, payment processing, manager PIN for voids.
+**Buyer Station:** Customer ID scanning, grouped material selection (category → product → number pad entry), AI-powered material detection via camera, sequential weight entry (Gross → Tare → Net auto-calc), on-screen number pad (no tablet keyboard), digital signature, parked ticket creation.
+**Cashier Terminal:** Review and complete parked tickets, signature verification, multi-payment options (Cash, PayPal Payouts, manual Venmo confirmation), e-payment threshold logic, manager PIN for voids.
 **Audit Preparation:** Date range selection, multi-report export (DR-6, DR-14, Receipt Log, Shipping), AI chat assistant for guidance, PDF/CSV export.
 
 ### State Management
@@ -62,8 +63,11 @@ Preferred communication style: Simple, everyday language.
 ## External Dependencies
 
 **Database:** Neon Serverless PostgreSQL.
-**AI Integration:** Replit AI Integrations service (OpenAI-compatible API, GPT-5 model).
+**AI Integration:** Replit AI Integrations service (GPT-5 vision model for material detection from scale photos).
+**Payment Processing:** PayPal Payouts API (`@paypal/payouts-sdk`) for customer e-payments, manual Venmo confirmation workflow.
+**Printer Integration:** Star Micronics WebPRNT SDK (browser-to-printer via StarWebPRNT Browser app) + CloudPRNT fallback (server-to-printer polling).
+**Real-time Communication:** WebSocket (`ws`) for concurrent login prevention and session management.
 **UI Component Libraries:** Radix UI primitives, shadcn/ui, Lucide React (iconography).
 **Form and Validation:** React Hook Form with Zod resolvers, Drizzle-Zod.
-**Styling:** Tailwind CSS, PostCSS, Class Variance Authority.
+**Styling:** Tailwind CSS (black/yellow high-vis theme), PostCSS, Class Variance Authority.
 **Development Tools:** tsx, esbuild, Drizzle Kit.
