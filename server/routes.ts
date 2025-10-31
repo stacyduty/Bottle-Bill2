@@ -5,6 +5,9 @@ import { storage } from "./storage";
 import { generateAuditResponse } from "./lib/openai";
 import { z } from "zod";
 import bcrypt from "bcrypt";
+import { db } from "./db";
+import { tickets, shipments, auditTrail, tenants } from "@shared/schema";
+import { eq } from "drizzle-orm";
 
 // Validation schemas
 const loginSchema = z.object({
@@ -443,6 +446,62 @@ export async function registerRoutes(app: Express): Promise<Server> {
       });
     } catch (error) {
       res.status(500).json({ error: "Server error" });
+    }
+  });
+
+  // Admin: Remove Test Data (One-time use for trial-to-live transition)
+  app.delete("/api/admin/test-data", async (req, res) => {
+    try {
+      const user = (req as any).session?.user;
+      const tenantId = getTenantId(req);
+
+      // Check authorization: owner or manager only
+      if (!user || (user.role !== "rc_owner" && user.role !== "rc_manager")) {
+        return res.status(403).json({ error: "Unauthorized. Owner or Manager role required." });
+      }
+
+      // Check if test data has already been cleared (one-time use)
+      const [tenant] = await db.select().from(tenants).where(eq(tenants.id, tenantId));
+      if (!tenant) {
+        return res.status(404).json({ error: "Tenant not found" });
+      }
+
+      if (tenant.testDataCleared) {
+        return res.status(400).json({ 
+          error: "Test data has already been cleared for this tenant. This operation can only be performed once." 
+        });
+      }
+
+      // Delete test data (ticketLines cascade automatically via FK)
+      // 1. Tickets (ticketLines will cascade delete)
+      const deletedTickets = await db.delete(tickets)
+        .where(eq(tickets.tenantId, tenantId));
+
+      // 2. Shipments
+      const deletedShipments = await db.delete(shipments)
+        .where(eq(shipments.tenantId, tenantId));
+
+      // 3. Audit trail
+      const deletedAuditLogs = await db.delete(auditTrail)
+        .where(eq(auditTrail.tenantId, tenantId));
+
+      // 4. Mark tenant as cleared (one-time flag)
+      await db.update(tenants)
+        .set({ testDataCleared: true })
+        .where(eq(tenants.id, tenantId));
+
+      res.json({
+        success: true,
+        message: "Test data successfully removed. Your account is now ready for live operations.",
+        deletedRecords: {
+          tickets: deletedTickets.rowCount || 0,
+          shipments: deletedShipments.rowCount || 0,
+          auditLogs: deletedAuditLogs.rowCount || 0,
+        },
+      });
+    } catch (error) {
+      console.error("Remove test data error:", error);
+      res.status(500).json({ error: "Failed to remove test data" });
     }
   });
 
