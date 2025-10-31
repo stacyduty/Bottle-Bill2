@@ -140,7 +140,7 @@ export const tickets = pgTable("tickets", {
   voidReason: text("void_reason"),
   voidedBy: varchar("voided_by").references(() => users.id),
   voidedAt: timestamp("voided_at"),
-  clonedFrom: varchar("cloned_from").references(() => tickets.id),
+  clonedFrom: varchar("cloned_from"),
   notes: text("notes"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   completedAt: timestamp("completed_at"),

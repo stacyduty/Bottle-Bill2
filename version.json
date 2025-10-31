@@ -1,0 +1,64 @@
+{
+  "version": "2.0.0",
+  "name": "BUZZ Release - High-Visibility Rebuild",
+  "releaseDate": "2025-10-31",
+  "changelog": [
+    {
+      "version": "2.0.0",
+      "date": "2025-10-31",
+      "type": "major",
+      "changes": {
+        "new_features": [
+          "Black & yellow high-visibility theme for outdoor use",
+          "BUZZ AI chatbot mascot integrated throughout",
+          "Mobile-first bottom navigation with 64px touch targets",
+          "Stripe subscription billing with auto-charging",
+          "Usage-based billing: $50/mo + $25 per 1,500 extra tickets",
+          "Remove test data feature for trial-to-live transition",
+          "SaaS admin portal for multi-tenant management",
+          "Enhanced BUZZ AI with database queries and CSV exports",
+          "Public landing page with SEO optimization",
+          "PWA manifest with BUZZ branding"
+        ],
+        "improvements": [
+          "ID scanner moved to optional icon (not required until $100+)",
+          "Simplified buyer station workflow",
+          "Monthly ticket counter with automatic reset",
+          "Prorated billing for mid-month signups",
+          "High-contrast borders for sunlight visibility",
+          "Billing page with usage metrics and invoice history"
+        ],
+        "bug_fixes": [
+          "Fixed tenant isolation in all API endpoints",
+          "Resolved circular reference in tickets schema",
+          "Improved signature canvas for automated testing"
+        ],
+        "database_changes": [
+          "Added subscription_status enum (trial, active, past_due, canceled, paused)",
+          "Added billing fields to tenants table",
+          "Created invoices table for Stripe integration",
+          "Added ticket_count and ticket_limit tracking",
+          "Added test_data_cleared flag"
+        ]
+      }
+    },
+    {
+      "version": "1.0.0",
+      "date": "2025-10-30",
+      "type": "initial",
+      "changes": {
+        "new_features": [
+          "Initial MVP release",
+          "Buyer station with material selection",
+          "Cashier terminal with payment processing",
+          "Dashboard with real-time stats",
+          "Materials catalog CRUD",
+          "Reports with date filtering",
+          "Audit prep with OpenAI chatbot",
+          "Multi-tenant architecture",
+          "Session-based authentication"
+        ]
+      }
+    }
+  ]
+}
