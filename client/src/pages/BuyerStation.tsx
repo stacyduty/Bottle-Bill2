@@ -115,9 +115,10 @@ export default function BuyerStation() {
     const large = parseInt(currentLine.largeContainers) || 0;
 
     const rate = parseFloat(material.rate);
-    const scrapAmount = net * rate;
-    const containerAmount = (small * parseFloat(material.smallContainerCrv || "0")) + (large * parseFloat(material.largeContainerCrv || "0"));
-    const totalAmount = scrapAmount + containerAmount;
+    // Round payout amounts to 2 decimals (e.g., $0.105/lb × 10 lbs = $1.05, not $1.050)
+    const scrapAmount = Math.round((net * rate) * 100) / 100;
+    const containerAmount = Math.round(((small * parseFloat(material.smallContainerCrv || "0")) + (large * parseFloat(material.largeContainerCrv || "0"))) * 100) / 100;
+    const totalAmount = Math.round((scrapAmount + containerAmount) * 100) / 100;
 
     const newLine: TicketLine = {
       id: Date.now().toString(),
