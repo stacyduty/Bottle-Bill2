@@ -1,5 +1,5 @@
 import { Link, useLocation } from "wouter";
-import { Home, Scale, DollarSign, Package, FileText } from "lucide-react";
+import { Home, Scale, DollarSign, FileText, Bot } from "lucide-react";
 import { useTranslation } from "@/lib/i18n";
 
 export function BottomNav() {
@@ -10,28 +10,30 @@ export function BottomNav() {
     { icon: Home, label: t("nav.dashboard"), href: "/dashboard", testId: "nav-dashboard" },
     { icon: Scale, label: t("nav.buyer"), href: "/buyer", testId: "nav-buyer" },
     { icon: DollarSign, label: t("nav.cashier"), href: "/cashier", testId: "nav-cashier" },
-    { icon: Package, label: t("nav.materials"), href: "/materials", testId: "nav-materials" },
     { icon: FileText, label: t("nav.reports"), href: "/reports", testId: "nav-reports" },
+    { icon: Bot, label: "BUZZ", href: "/audit", testId: "nav-buzz" },
   ];
 
   return (
-    <nav className="fixed bottom-0 left-0 right-0 bg-card border-t-2 border-card-border md:hidden z-50">
-      <div className="flex justify-around items-center h-16">
+    <nav className="fixed bottom-0 left-0 right-0 bg-card border-t-2 border-primary md:hidden z-50">
+      <div className="flex justify-around items-center min-h-[64px]">
         {navItems.map((item) => {
           const Icon = item.icon;
           const isActive = location === item.href;
           return (
             <Link key={item.href} href={item.href}>
               <button
-                className={`flex flex-col items-center justify-center gap-1 px-3 py-2 transition-colors ${
+                className={`flex flex-col items-center justify-center gap-1 min-h-[64px] min-w-[64px] px-2 py-2 transition-all hover-elevate ${
                   isActive
-                    ? "text-primary"
-                    : "text-muted-foreground hover:text-foreground"
+                    ? "text-primary bg-primary/10"
+                    : "text-muted-foreground"
                 }`}
                 data-testid={item.testId}
               >
-                <Icon className="w-6 h-6" />
-                <span className="text-xs font-semibold">{item.label}</span>
+                <Icon className={`${isActive ? "w-7 h-7" : "w-6 h-6"}`} />
+                <span className={`text-xs font-bold ${isActive ? "text-primary" : ""}`}>
+                  {item.label}
+                </span>
               </button>
             </Link>
           );
