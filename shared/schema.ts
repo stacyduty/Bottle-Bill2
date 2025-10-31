@@ -51,11 +51,27 @@ export const auditCategory = pgEnum("audit_category", [
 ]);
 
 // Tables
+export const subscriptionStatus = pgEnum("subscription_status", [
+  "trial",
+  "active",
+  "past_due",
+  "canceled",
+  "paused"
+]);
+
 export const tenants = pgTable("tenants", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   name: text("name").notNull(),
   rcNumber: text("rc_number").notNull().unique(), // CalRecycle RC number like "257758.001"
-  subscriptionStatus: text("subscription_status").notNull().default("active"),
+  stripeCustomerId: text("stripe_customer_id").unique(),
+  stripeSubscriptionId: text("stripe_subscription_id").unique(),
+  subscriptionStatus: subscriptionStatus("subscription_status").notNull().default("trial"),
+  subscriptionStartDate: timestamp("subscription_start_date").defaultNow(),
+  currentPeriodStart: timestamp("current_period_start"),
+  currentPeriodEnd: timestamp("current_period_end"),
+  ticketCount: integer("ticket_count").notNull().default(0), // Current month ticket count
+  ticketLimit: integer("ticket_limit").notNull().default(1500), // Base plan includes 1500 tickets
+  testDataCleared: boolean("test_data_cleared").notNull().default(false), // One-time flag
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
@@ -187,6 +203,26 @@ export const auditTrail = pgTable("audit_trail", {
   categoryIdx: index("audit_trail_category_idx").on(table.category),
 }));
 
+export const invoices = pgTable("invoices", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  tenantId: varchar("tenant_id").references(() => tenants.id).notNull(),
+  stripeInvoiceId: text("stripe_invoice_id").unique().notNull(),
+  amount: decimal("amount", { precision: 10, scale: 2 }).notNull(),
+  currency: text("currency").notNull().default("usd"),
+  status: text("status").notNull(), // draft, open, paid, void
+  description: text("description"),
+  periodStart: timestamp("period_start"),
+  periodEnd: timestamp("period_end"),
+  dueDate: timestamp("due_date"),
+  paidAt: timestamp("paid_at"),
+  invoiceUrl: text("invoice_url"),
+  invoicePdf: text("invoice_pdf"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (table) => ({
+  tenantIdx: index("invoices_tenant_idx").on(table.tenantId),
+  createdIdx: index("invoices_created_idx").on(table.createdAt),
+}));
+
 // Relations
 export const tenantsRelations = relations(tenants, ({ many }) => ({
   users: many(users),
@@ -195,6 +231,7 @@ export const tenantsRelations = relations(tenants, ({ many }) => ({
   tickets: many(tickets),
   shipments: many(shipments),
   auditTrail: many(auditTrail),
+  invoices: many(invoices),
 }));
 
 export const usersRelations = relations(users, ({ one, many }) => ({
@@ -288,6 +325,13 @@ export const auditTrailRelations = relations(auditTrail, ({ one }) => ({
   }),
 }));
 
+export const invoicesRelations = relations(invoices, ({ one }) => ({
+  tenant: one(tenants, {
+    fields: [invoices.tenantId],
+    references: [tenants.id],
+  }),
+}));
+
 // Zod Schemas
 export const insertTenantSchema = createInsertSchema(tenants).omit({ id: true, createdAt: true });
 export const insertUserSchema = createInsertSchema(users).omit({ id: true, createdAt: true });
@@ -303,6 +347,7 @@ export const insertTicketSchema = createInsertSchema(tickets).omit({
 export const insertTicketLineSchema = createInsertSchema(ticketLines).omit({ id: true, createdAt: true });
 export const insertShipmentSchema = createInsertSchema(shipments).omit({ id: true, createdAt: true });
 export const insertAuditTrailSchema = createInsertSchema(auditTrail).omit({ id: true, createdAt: true });
+export const insertInvoiceSchema = createInsertSchema(invoices).omit({ id: true, createdAt: true });
 
 // Types
 export type Tenant = typeof tenants.$inferSelect;
@@ -328,6 +373,9 @@ export type InsertShipment = z.infer<typeof insertShipmentSchema>;
 
 export type AuditTrail = typeof auditTrail.$inferSelect;
 export type InsertAuditTrail = z.infer<typeof insertAuditTrailSchema>;
+
+export type Invoice = typeof invoices.$inferSelect;
+export type InsertInvoice = z.infer<typeof insertInvoiceSchema>;
 
 // Extended types for frontend use
 export type TicketWithDetails = Ticket & {
