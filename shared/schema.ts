@@ -296,6 +296,23 @@ export const timeCards = pgTable("time_cards", {
   clockInIdx: index("time_cards_clock_in_idx").on(table.clockIn),
 }));
 
+export const locations = pgTable("locations", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  tenantId: varchar("tenant_id").references(() => tenants.id).notNull(),
+  name: text("name").notNull(),
+  address: text("address"),
+  city: text("city"),
+  state: text("state").notNull().default("CA"),
+  zip: text("zip"),
+  rcNumberSuffix: text("rc_number_suffix").notNull(), // e.g., "001", "002" for 257758.001, 257758.002
+  active: boolean("active").notNull().default(true),
+  monthlyTicketCount: integer("monthly_ticket_count").notNull().default(0),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (table) => ({
+  tenantIdx: index("locations_tenant_idx").on(table.tenantId),
+  activeIdx: index("locations_active_idx").on(table.active),
+}));
+
 // Relations
 export const tenantsRelations = relations(tenants, ({ many }) => ({
   users: many(users),
@@ -305,6 +322,7 @@ export const tenantsRelations = relations(tenants, ({ many }) => ({
   shipments: many(shipments),
   auditTrail: many(auditTrail),
   invoices: many(invoices),
+  locations: many(locations),
 }));
 
 export const usersRelations = relations(users, ({ one, many }) => ({
@@ -451,6 +469,13 @@ export const timeCardsRelations = relations(timeCards, ({ one }) => ({
   }),
 }));
 
+export const locationsRelations = relations(locations, ({ one }) => ({
+  tenant: one(tenants, {
+    fields: [locations.tenantId],
+    references: [tenants.id],
+  }),
+}));
+
 // Zod Schemas
 export const insertTenantSchema = createInsertSchema(tenants).omit({ id: true, createdAt: true });
 export const insertUserSchema = createInsertSchema(users).omit({ id: true, createdAt: true });
@@ -470,6 +495,7 @@ export const insertInvoiceSchema = createInsertSchema(invoices).omit({ id: true,
 export const insertCashDrawerSchema = createInsertSchema(cashDrawers).omit({ id: true, openedAt: true, closedAt: true });
 export const insertCashDrawerTransactionSchema = createInsertSchema(cashDrawerTransactions).omit({ id: true, createdAt: true });
 export const insertTimeCardSchema = createInsertSchema(timeCards).omit({ id: true, createdAt: true, clockIn: true });
+export const insertLocationSchema = createInsertSchema(locations).omit({ id: true, createdAt: true });
 
 // Types
 export type Tenant = typeof tenants.$inferSelect;
@@ -507,6 +533,9 @@ export type InsertCashDrawerTransaction = z.infer<typeof insertCashDrawerTransac
 
 export type TimeCard = typeof timeCards.$inferSelect;
 export type InsertTimeCard = z.infer<typeof insertTimeCardSchema>;
+
+export type Location = typeof locations.$inferSelect;
+export type InsertLocation = z.infer<typeof insertLocationSchema>;
 
 // Extended types for frontend use
 export type TicketWithDetails = Ticket & {

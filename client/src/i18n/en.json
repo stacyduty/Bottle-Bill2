@@ -23,6 +23,7 @@
     "buyer": "Buyer Station",
     "cashier": "Cashier Terminal",
     "cashDrawer": "Cash Drawer",
+    "timeCard": "Time Card",
     "materials": "Materials Catalog",
     "reports": "Reports",
     "audit": "Audit Prep",
@@ -127,6 +128,25 @@
     "openingCash": "Opening Cash",
     "transactions": "Transactions",
     "notes": "Notes"
+  },
+  "timeCard": {
+    "title": "Time Card",
+    "description": "Clock in/out and manage breaks",
+    "status": "Status",
+    "elapsed": "Elapsed Time",
+    "notClockedIn": "Not Clocked In",
+    "clockedIn": "Clocked In",
+    "onBreak": "On Break",
+    "clockIn": "Clock In",
+    "clockOut": "Clock Out",
+    "startBreak": "Start Break",
+    "endBreak": "End Break",
+    "breakRequired": "Break Required",
+    "breakRequiredDesc": "California law requires a 30-minute break after 5 hours",
+    "currentSession": "Current Session",
+    "clockedInAt": "Clocked In At",
+    "breakDuration": "Break Duration",
+    "error": "An error occurred"
   },
   "common": {
     "loading": "Loading...",

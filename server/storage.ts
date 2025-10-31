@@ -12,6 +12,7 @@ import {
   auditTrail,
   cashDrawers,
   cashDrawerTransactions,
+  timeCards,
   type User,
   type InsertUser,
   type Tenant,
@@ -33,6 +34,8 @@ import {
   type InsertCashDrawer,
   type CashDrawerTransaction,
   type InsertCashDrawerTransaction,
+  type TimeCard,
+  type InsertTimeCard,
 } from "@shared/schema";
 
 export interface IStorage {
@@ -86,6 +89,14 @@ export interface IStorage {
   createCashDrawerTransaction(transaction: InsertCashDrawerTransaction): Promise<CashDrawerTransaction>;
   getCashDrawerTransactions(drawerId: string): Promise<CashDrawerTransaction[]>;
   updateDrawerExpectedCash(drawerId: string, amount: string): Promise<void>;
+  
+  // Time Cards
+  getActiveTimeCard(userId: string, tenantId: string): Promise<TimeCard | undefined>;
+  getTimeCard(id: string): Promise<TimeCard | undefined>;
+  createTimeCard(timeCard: InsertTimeCard): Promise<TimeCard>;
+  updateTimeCard(id: string, timeCard: Partial<TimeCard>): Promise<TimeCard | undefined>;
+  getTimeCardHistory(userId: string, tenantId: string, from?: Date, to?: Date): Promise<TimeCard[]>;
+  getAllActiveTimeCards(tenantId: string): Promise<TimeCard[]>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -394,6 +405,75 @@ export class DatabaseStorage implements IStorage {
       .update(cashDrawers)
       .set({ expectedCash: amount })
       .where(eq(cashDrawers.id, drawerId));
+  }
+
+  // Time Cards
+  async getActiveTimeCard(userId: string, tenantId: string): Promise<TimeCard | undefined> {
+    const [timeCard] = await db
+      .select()
+      .from(timeCards)
+      .where(and(
+        eq(timeCards.userId, userId),
+        eq(timeCards.tenantId, tenantId),
+        or(
+          eq(timeCards.status, "clocked_in" as any),
+          eq(timeCards.status, "on_break" as any)
+        )
+      ))
+      .orderBy(desc(timeCards.clockIn))
+      .limit(1);
+    return timeCard || undefined;
+  }
+
+  async getTimeCard(id: string): Promise<TimeCard | undefined> {
+    const [timeCard] = await db
+      .select()
+      .from(timeCards)
+      .where(eq(timeCards.id, id));
+    return timeCard || undefined;
+  }
+
+  async createTimeCard(insertTimeCard: InsertTimeCard): Promise<TimeCard> {
+    const [timeCard] = await db.insert(timeCards).values(insertTimeCard).returning();
+    return timeCard;
+  }
+
+  async updateTimeCard(id: string, timeCardData: Partial<TimeCard>): Promise<TimeCard | undefined> {
+    const [timeCard] = await db
+      .update(timeCards)
+      .set(timeCardData)
+      .where(eq(timeCards.id, id))
+      .returning();
+    return timeCard || undefined;
+  }
+
+  async getTimeCardHistory(userId: string, tenantId: string, from?: Date, to?: Date): Promise<TimeCard[]> {
+    let query = db.select().from(timeCards).where(and(
+      eq(timeCards.userId, userId),
+      eq(timeCards.tenantId, tenantId)
+    ));
+    
+    if (from && to) {
+      query = query.where(and(
+        eq(timeCards.userId, userId),
+        eq(timeCards.tenantId, tenantId),
+        gte(timeCards.clockIn, from),
+        lte(timeCards.clockIn, to)
+      )) as any;
+    }
+    
+    return await query.orderBy(desc(timeCards.clockIn));
+  }
+
+  async getAllActiveTimeCards(tenantId: string): Promise<TimeCard[]> {
+    return await db
+      .select()
+      .from(timeCards)
+      .where(and(
+        eq(timeCards.tenantId, tenantId),
+        eq(timeCards.status, "clocked_in" as any)
+      ))
+      .orderBy(desc(timeCards.clockIn));
   }
 }
 

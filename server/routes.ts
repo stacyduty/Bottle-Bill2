@@ -416,6 +416,143 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Time Card Routes
+  app.get("/api/timecards/active", async (req, res) => {
+    try {
+      const user = (req as any).session?.user;
+      if (!user) return res.status(401).json({ error: "Unauthorized" });
+      const tenantId = getTenantId(req);
+      const timeCard = await storage.getActiveTimeCard(user.id, tenantId);
+      res.json(timeCard || null);
+    } catch (error) {
+      res.status(500).json({ error: "Server error" });
+    }
+  });
+
+  app.post("/api/timecards/clock-in", async (req, res) => {
+    try {
+      const user = (req as any).session?.user;
+      if (!user) return res.status(401).json({ error: "Unauthorized" });
+      const tenantId = getTenantId(req);
+      
+      const existing = await storage.getActiveTimeCard(user.id, tenantId);
+      if (existing) {
+        return res.status(400).json({ error: "Already clocked in" });
+      }
+      
+      const timeCard = await storage.createTimeCard({
+        userId: user.id,
+        tenantId,
+        status: "clocked_in" as any,
+      });
+      
+      res.json(timeCard);
+    } catch (error) {
+      res.status(500).json({ error: "Server error" });
+    }
+  });
+
+  app.post("/api/timecards/clock-out", async (req, res) => {
+    try {
+      const user = (req as any).session?.user;
+      if (!user) return res.status(401).json({ error: "Unauthorized" });
+      const tenantId = getTenantId(req);
+      
+      const timeCard = await storage.getActiveTimeCard(user.id, tenantId);
+      if (!timeCard) {
+        return res.status(400).json({ error: "Not clocked in" });
+      }
+      
+      const clockOut = new Date();
+      const totalMinutes = Math.floor((clockOut.getTime() - new Date(timeCard.clockIn).getTime()) / 60000);
+      const breakDuration = timeCard.breakDuration || 0;
+      const workedMinutes = totalMinutes - breakDuration;
+      const totalHours = (workedMinutes / 60).toFixed(2);
+      
+      // California break law compliance check: worked >5 hours without 30-min break
+      const breakCompliant = workedMinutes < 300 || (timeCard.breakTaken || false);
+      
+      const updated = await storage.updateTimeCard(timeCard.id, {
+        clockOut,
+        status: "clocked_out" as any,
+        totalHours,
+        breakCompliant,
+      });
+      
+      res.json(updated);
+    } catch (error) {
+      res.status(500).json({ error: "Server error" });
+    }
+  });
+
+  app.post("/api/timecards/break-start", async (req, res) => {
+    try {
+      const user = (req as any).session?.user;
+      if (!user) return res.status(401).json({ error: "Unauthorized" });
+      const tenantId = getTenantId(req);
+      
+      const timeCard = await storage.getActiveTimeCard(user.id, tenantId);
+      if (!timeCard) {
+        return res.status(400).json({ error: "Not clocked in" });
+      }
+      
+      const updated = await storage.updateTimeCard(timeCard.id, {
+        breakStart: new Date(),
+        status: "on_break" as any,
+      });
+      
+      res.json(updated);
+    } catch (error) {
+      res.status(500).json({ error: "Server error" });
+    }
+  });
+
+  app.post("/api/timecards/break-end", async (req, res) => {
+    try {
+      const user = (req as any).session?.user;
+      if (!user) return res.status(401).json({ error: "Unauthorized" });
+      const tenantId = getTenantId(req);
+      
+      const timeCard = await storage.getActiveTimeCard(user.id, tenantId);
+      if (!timeCard || !timeCard.breakStart || timeCard.status !== "on_break") {
+        return res.status(400).json({ error: "Not on break" });
+      }
+      
+      const breakEnd = new Date();
+      const breakMinutes = Math.floor((breakEnd.getTime() - new Date(timeCard.breakStart).getTime()) / 60000);
+      const totalBreakDuration = (timeCard.breakDuration || 0) + breakMinutes;
+      const breakTaken = totalBreakDuration >= 30;
+      
+      const updated = await storage.updateTimeCard(timeCard.id, {
+        breakEnd,
+        breakDuration: totalBreakDuration,
+        breakTaken,
+        status: "clocked_in" as any,
+      });
+      
+      res.json(updated);
+    } catch (error) {
+      res.status(500).json({ error: "Server error" });
+    }
+  });
+
+  app.get("/api/timecards/history", async (req, res) => {
+    try {
+      const user = (req as any).session?.user;
+      if (!user) return res.status(401).json({ error: "Unauthorized" });
+      const tenantId = getTenantId(req);
+      const { from, to } = req.query;
+      
+      const fromDate = from ? new Date(from as string) : undefined;
+      const toDate = to ? new Date(to as string) : undefined;
+      
+      const history = await storage.getTimeCardHistory(user.id, tenantId, fromDate, toDate);
+      res.json(history);
+    } catch (error) {
+      res.status(500).json({ error: "Server error" });
+    }
+  });
+
   // Ticket Routes
   app.get("/api/tickets/parked", async (req, res) => {
     try {
@@ -628,6 +765,121 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // DR-6 Scrap Material Report
+  app.get("/api/reports/dr6", async (req, res) => {
+    try {
+      const tenantId = getTenantId(req);
+      const from = req.query.from ? new Date(req.query.from as string) : new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+      const to = req.query.to ? new Date(req.query.to as string) : new Date();
+      const method = req.query.method === "gross" ? "gross" : "net";
+
+      const tickets = await storage.getTicketsByDateRange(tenantId, from, to);
+      const materials = await storage.getAllMaterials(tenantId);
+      
+      const materialTotals = new Map();
+      
+      for (const ticket of tickets) {
+        if (ticket.status !== "completed") continue;
+        
+        const ticketLines = await storage.getTicketLines(ticket.id);
+        for (const line of ticketLines) {
+          const material = materials.find(m => m.id === line.materialId);
+          if (!material) continue;
+          
+          const key = material.code;
+          const weight = method === "gross" 
+            ? parseFloat(line.grossWeight) 
+            : parseFloat(line.netWeight);
+          
+          if (!materialTotals.has(key)) {
+            materialTotals.set(key, {
+              code: material.code,
+              name: material.name,
+              basis: material.basis,
+              weight: 0,
+              containers: 0,
+              crvAmount: 0,
+              scrapAmount: 0,
+            });
+          }
+          
+          const totals = materialTotals.get(key);
+          totals.weight += weight;
+          totals.containers += (line.smallContainers || 0) + (line.largeContainers || 0);
+          totals.crvAmount += parseFloat(line.containerAmount);
+          totals.scrapAmount += parseFloat(line.scrapAmount);
+        }
+      }
+      
+      res.json({
+        dateFrom: from,
+        dateTo: to,
+        calculationMethod: method,
+        materials: Array.from(materialTotals.values()),
+        totalWeight: Array.from(materialTotals.values()).reduce((sum, m) => sum + m.weight, 0),
+        totalCRV: Array.from(materialTotals.values()).reduce((sum, m) => sum + m.crvAmount, 0),
+        totalScrap: Array.from(materialTotals.values()).reduce((sum, m) => sum + m.scrapAmount, 0),
+      });
+    } catch (error) {
+      console.error("DR-6 report error:", error);
+      res.status(500).json({ error: "Server error" });
+    }
+  });
+
+  // DR-14 Recycling Center Activity Report
+  app.get("/api/reports/dr14", async (req, res) => {
+    try {
+      const tenantId = getTenantId(req);
+      const from = req.query.from ? new Date(req.query.from as string) : new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+      const to = req.query.to ? new Date(req.query.to as string) : new Date();
+
+      const tickets = await storage.getTicketsByDateRange(tenantId, from, to);
+      const completedTickets = tickets.filter(t => t.status === "completed");
+      
+      const dailyTotals = new Map();
+      const uniqueCustomers = new Set();
+      
+      for (const ticket of completedTickets) {
+        const date = new Date(ticket.completedAt || ticket.createdAt).toISOString().split("T")[0];
+        
+        if (!dailyTotals.has(date)) {
+          dailyTotals.set(date, {
+            date,
+            ticketCount: 0,
+            totalAmount: 0,
+            customerCount: 0,
+            customers: new Set(),
+          });
+        }
+        
+        const daily = dailyTotals.get(date);
+        daily.ticketCount++;
+        daily.totalAmount += parseFloat(ticket.paymentAmount || "0");
+        daily.customers.add(ticket.customerId);
+        uniqueCustomers.add(ticket.customerId);
+      }
+      
+      const dailyData = Array.from(dailyTotals.values()).map(d => ({
+        date: d.date,
+        ticketCount: d.ticketCount,
+        totalAmount: d.totalAmount,
+        customerCount: d.customers.size,
+      }));
+      
+      res.json({
+        dateFrom: from,
+        dateTo: to,
+        dailyActivity: dailyData,
+        totalTickets: completedTickets.length,
+        totalAmount: completedTickets.reduce((sum, t) => sum + parseFloat(t.paymentAmount || "0"), 0),
+        uniqueCustomers: uniqueCustomers.size,
+      });
+    } catch (error) {
+      console.error("DR-14 report error:", error);
+      res.status(500).json({ error: "Server error" });
+    }
+  });
+
   // AI Chatbot Route
   app.post("/api/chatbot", async (req, res) => {
     try {
@@ -666,6 +918,45 @@ export async function registerRoutes(app: Express): Promise<Server> {
         completedTickets: completedToday.length,
       });
     } catch (error) {
+      res.status(500).json({ error: "Server error" });
+    }
+  });
+
+  // Multi-location Tiered Billing Calculation
+  app.get("/api/billing/calculate", async (req, res) => {
+    try {
+      const tenantId = getTenantId(req);
+      
+      // Get all active locations for this tenant
+      const allTickets = await storage.getTicketsByDateRange(
+        tenantId,
+        new Date(new Date().getFullYear(), new Date().getMonth(), 1),
+        new Date()
+      );
+      const completedTickets = allTickets.filter(t => t.status === "completed");
+      const ticketCount = completedTickets.length;
+      
+      // Tiered billing: $50 base + $25 per 1,500 tickets
+      const baseFee = 50;
+      const tierSize = 1500;
+      const tierRate = 25;
+      const additionalTiers = Math.floor(ticketCount / tierSize);
+      const totalCost = baseFee + (additionalTiers * tierRate);
+      
+      res.json({
+        ticketCount,
+        baseFee,
+        tierSize,
+        tierRate,
+        additionalTiers,
+        totalCost,
+        breakdown: {
+          base: `$${baseFee} (base fee)`,
+          tiers: `$${additionalTiers * tierRate} (${additionalTiers} tiers × $${tierRate})`,
+        },
+      });
+    } catch (error) {
+      console.error("Billing calculation error:", error);
       res.status(500).json({ error: "Server error" });
     }
   });

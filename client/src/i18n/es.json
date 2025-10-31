@@ -23,6 +23,7 @@
     "buyer": "Estación de Compra",
     "cashier": "Terminal de Caja",
     "cashDrawer": "Caja Registradora",
+    "timeCard": "Tarjeta de Tiempo",
     "materials": "Catálogo de Materiales",
     "reports": "Reportes",
     "audit": "Prep. Auditoría",
@@ -127,6 +128,25 @@
     "openingCash": "Efectivo Inicial",
     "transactions": "Transacciones",
     "notes": "Notas"
+  },
+  "timeCard": {
+    "title": "Tarjeta de Tiempo",
+    "description": "Entrada/salida y gestión de descansos",
+    "status": "Estado",
+    "elapsed": "Tiempo Transcurrido",
+    "notClockedIn": "No Registrado",
+    "clockedIn": "Registrado",
+    "onBreak": "En Descanso",
+    "clockIn": "Registrar Entrada",
+    "clockOut": "Registrar Salida",
+    "startBreak": "Iniciar Descanso",
+    "endBreak": "Terminar Descanso",
+    "breakRequired": "Descanso Requerido",
+    "breakRequiredDesc": "La ley de California requiere un descanso de 30 minutos después de 5 horas",
+    "currentSession": "Sesión Actual",
+    "clockedInAt": "Entrada Registrada",
+    "breakDuration": "Duración del Descanso",
+    "error": "Ocurrió un error"
   },
   "common": {
     "loading": "Cargando...",
