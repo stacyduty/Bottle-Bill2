@@ -150,6 +150,23 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  app.post("/api/auth/logout", async (req, res) => {
+    try {
+      // Destroy the session
+      (req as any).session.destroy((err: any) => {
+        if (err) {
+          console.log("[AUTH] Error destroying session:", err);
+          return res.status(500).json({ error: "Failed to logout" });
+        }
+        console.log("[AUTH] User logged out successfully");
+        res.json({ success: true });
+      });
+    } catch (error) {
+      console.log("[AUTH] Error during logout:", error);
+      res.status(500).json({ error: "Failed to logout" });
+    }
+  });
+
   // Customer Routes
   app.post("/api/customers", async (req, res) => {
     try {

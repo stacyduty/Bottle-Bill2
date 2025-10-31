@@ -28,7 +28,8 @@
     "reports": "Reports",
     "audit": "Audit Prep",
     "ownerConsole": "Owner Console",
-    "help": "Help"
+    "help": "Help",
+    "logout": "Logout"
   },
   "buyer": {
     "title": "Buyer Station",

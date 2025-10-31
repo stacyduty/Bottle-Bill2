@@ -28,7 +28,8 @@
     "reports": "Reportes",
     "audit": "Prep. Auditoría",
     "ownerConsole": "Consola del Propietario",
-    "help": "Ayuda"
+    "help": "Ayuda",
+    "logout": "Cerrar Sesión"
   },
   "buyer": {
     "title": "Estación de Compra",

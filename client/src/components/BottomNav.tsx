@@ -1,22 +1,50 @@
 import { Link, useLocation } from "wouter";
-import { Home, Scale, DollarSign, Wallet, Clock, FileText, MoreHorizontal, Settings } from "lucide-react";
+import { Home, Scale, DollarSign, Wallet, Clock, FileText, MoreHorizontal, Settings, LogOut } from "lucide-react";
 import { useTranslation } from "@/lib/i18n";
-import { useState } from "react";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
+  DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
+import { useMutation } from "@tanstack/react-query";
+import { apiRequest } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
 
 export function BottomNav() {
-  const [location] = useLocation();
+  const [location, setLocation] = useLocation();
   const { t } = useTranslation();
+  const { toast } = useToast();
   
   // Get current user role from localStorage
   const userStr = localStorage.getItem("user");
   const user = userStr ? JSON.parse(userStr) : null;
   const isOwner = user?.role === "rc_owner";
+
+  // Logout mutation
+  const logoutMutation = useMutation({
+    mutationFn: async () => {
+      return await apiRequest("POST", "/api/auth/logout");
+    },
+    onSuccess: () => {
+      // Clear localStorage
+      localStorage.removeItem("user");
+      // Redirect to login
+      setLocation("/");
+      toast({
+        title: "Success",
+        description: "Logged out successfully",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to logout",
+        variant: "destructive",
+      });
+    },
+  });
 
   // Primary navigation items (always visible)
   const primaryNavItems = [
@@ -96,6 +124,15 @@ export function BottomNav() {
                 </Link>
               );
             })}
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              className="flex items-center gap-3 cursor-pointer text-destructive focus:text-destructive"
+              onClick={() => logoutMutation.mutate()}
+              data-testid="nav-logout"
+            >
+              <LogOut className="w-5 h-5" />
+              <span className="font-medium">{t("nav.logout")}</span>
+            </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
