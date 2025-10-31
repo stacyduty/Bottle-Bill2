@@ -7,7 +7,18 @@ import { initializeCronJobs } from "./cron";
 import { z } from "zod";
 import bcrypt from "bcrypt";
 import { db } from "./db";
-import { tickets, shipments, auditTrail, tenants, invoices } from "@shared/schema";
+import { 
+  tickets, 
+  shipments, 
+  auditTrail, 
+  tenants, 
+  invoices,
+  insertUserAdminSchema,
+  updateUserAdminSchema,
+  updateUserPasswordSchema,
+  insertLocationSchema,
+  updateLocationSchema,
+} from "@shared/schema";
 import { eq, desc } from "drizzle-orm";
 
 // Validation schemas
@@ -1019,6 +1030,297 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Get invoices error:", error);
       res.status(500).json({ error: "Failed to fetch invoices" });
+    }
+  });
+
+  // Owner-only middleware helper
+  const requireOwner = (req: any, res: any) => {
+    const user = req.session?.user;
+    if (!user || user.role !== "rc_owner") {
+      res.status(403).json({ error: "Unauthorized. Owner role required." });
+      return false;
+    }
+    return true;
+  };
+
+  // Admin: User Management
+  app.get("/api/admin/users", async (req, res) => {
+    try {
+      if (!requireOwner(req, res)) return;
+      
+      const tenantId = getTenantId(req);
+      const users = await storage.getAllUsers(tenantId);
+      
+      // Remove password hashes from response
+      const sanitizedUsers = users.map(({ password, ...user }) => user);
+      res.json(sanitizedUsers);
+    } catch (error) {
+      console.error("Get users error:", error);
+      res.status(500).json({ error: "Failed to fetch users" });
+    }
+  });
+
+  app.post("/api/admin/users", async (req, res) => {
+    try {
+      if (!requireOwner(req, res)) return;
+      
+      const userData = insertUserAdminSchema.parse(req.body);
+      const tenantId = getTenantId(req);
+      const user = (req as any).session?.user;
+
+      // Hash password before storing
+      const hashedPassword = await bcrypt.hash(userData.password, 10);
+      
+      // Hash manager PIN if provided
+      let hashedPin = null;
+      if (userData.managerPin) {
+        hashedPin = await bcrypt.hash(userData.managerPin, 10);
+      }
+
+      const newUser = await storage.createUser({
+        ...userData,
+        password: hashedPassword,
+        managerPin: hashedPin,
+        tenantId,
+      });
+
+      // Audit log
+      await storage.createAuditLog({
+        tenantId,
+        userId: user.id,
+        category: "user_action",
+        action: "User created",
+        entityType: "user",
+        entityId: newUser.id,
+        details: JSON.stringify({ username: newUser.username, role: newUser.role }),
+      });
+
+      // Remove password from response
+      const { password, ...sanitizedUser } = newUser;
+      res.json(sanitizedUser);
+    } catch (error) {
+      console.error("Create user error:", error);
+      res.status(400).json({ error: "Failed to create user" });
+    }
+  });
+
+  app.patch("/api/admin/users/:id", async (req, res) => {
+    try {
+      if (!requireOwner(req, res)) return;
+      
+      const userData = updateUserAdminSchema.parse(req.body);
+      const tenantId = getTenantId(req);
+      const sessionUser = (req as any).session?.user;
+
+      // Hash manager PIN if being updated
+      let updateData: any = { ...userData };
+      if (userData.managerPin !== undefined) {
+        if (userData.managerPin === null) {
+          updateData.managerPin = null;
+        } else {
+          updateData.managerPin = await bcrypt.hash(userData.managerPin, 10);
+        }
+      }
+
+      const updatedUser = await storage.updateUser(req.params.id, updateData);
+      
+      if (!updatedUser) {
+        return res.status(404).json({ error: "User not found" });
+      }
+
+      // Audit log
+      await storage.createAuditLog({
+        tenantId,
+        userId: sessionUser.id,
+        category: "user_action",
+        action: "User updated",
+        entityType: "user",
+        entityId: updatedUser.id,
+        details: JSON.stringify({ changes: userData }),
+      });
+
+      // Remove password from response
+      const { password, ...sanitizedUser } = updatedUser;
+      res.json(sanitizedUser);
+    } catch (error) {
+      console.error("Update user error:", error);
+      res.status(400).json({ error: "Failed to update user" });
+    }
+  });
+
+  app.post("/api/admin/users/:id/password-reset", async (req, res) => {
+    try {
+      if (!requireOwner(req, res)) return;
+      
+      const { newPassword } = updateUserPasswordSchema.parse(req.body);
+      const tenantId = getTenantId(req);
+      const sessionUser = (req as any).session?.user;
+
+      const hashedPassword = await bcrypt.hash(newPassword, 10);
+      const updatedUser = await storage.updateUserPassword(req.params.id, hashedPassword);
+      
+      if (!updatedUser) {
+        return res.status(404).json({ error: "User not found" });
+      }
+
+      // Audit log
+      await storage.createAuditLog({
+        tenantId,
+        userId: sessionUser.id,
+        category: "user_action",
+        action: "Password reset",
+        entityType: "user",
+        entityId: updatedUser.id,
+        details: JSON.stringify({ username: updatedUser.username }),
+      });
+
+      res.json({ success: true, message: "Password reset successfully" });
+    } catch (error) {
+      console.error("Password reset error:", error);
+      res.status(400).json({ error: "Failed to reset password" });
+    }
+  });
+
+  app.post("/api/admin/users/:id/toggle-status", async (req, res) => {
+    try {
+      if (!requireOwner(req, res)) return;
+      
+      const { isActive } = z.object({ isActive: z.boolean() }).parse(req.body);
+      const tenantId = getTenantId(req);
+      const sessionUser = (req as any).session?.user;
+
+      const updatedUser = await storage.updateUser(req.params.id, { isActive });
+      
+      if (!updatedUser) {
+        return res.status(404).json({ error: "User not found" });
+      }
+
+      // Audit log
+      await storage.createAuditLog({
+        tenantId,
+        userId: sessionUser.id,
+        category: "user_action",
+        action: isActive ? "User enabled" : "User disabled",
+        entityType: "user",
+        entityId: updatedUser.id,
+        details: JSON.stringify({ username: updatedUser.username, isActive }),
+      });
+
+      // Remove password from response
+      const { password, ...sanitizedUser } = updatedUser;
+      res.json(sanitizedUser);
+    } catch (error) {
+      console.error("Toggle user status error:", error);
+      res.status(400).json({ error: "Failed to toggle user status" });
+    }
+  });
+
+  // Admin: Location Management
+  app.get("/api/admin/locations", async (req, res) => {
+    try {
+      if (!requireOwner(req, res)) return;
+      
+      const tenantId = getTenantId(req);
+      const locations = await storage.getAllLocations(tenantId);
+      res.json(locations);
+    } catch (error) {
+      console.error("Get locations error:", error);
+      res.status(500).json({ error: "Failed to fetch locations" });
+    }
+  });
+
+  app.post("/api/admin/locations", async (req, res) => {
+    try {
+      if (!requireOwner(req, res)) return;
+      
+      const locationData = insertLocationSchema.parse(req.body);
+      const tenantId = getTenantId(req);
+      const user = (req as any).session?.user;
+
+      const newLocation = await storage.createLocation({
+        ...locationData,
+        tenantId,
+      });
+
+      // Audit log
+      await storage.createAuditLog({
+        tenantId,
+        userId: user.id,
+        category: "location_action",
+        action: "Location created",
+        entityType: "location",
+        entityId: newLocation.id,
+        details: JSON.stringify({ name: newLocation.name, rcNumberSuffix: newLocation.rcNumberSuffix }),
+      });
+
+      res.json(newLocation);
+    } catch (error) {
+      console.error("Create location error:", error);
+      res.status(400).json({ error: "Failed to create location" });
+    }
+  });
+
+  app.patch("/api/admin/locations/:id", async (req, res) => {
+    try {
+      if (!requireOwner(req, res)) return;
+      
+      const locationData = updateLocationSchema.parse(req.body);
+      const tenantId = getTenantId(req);
+      const user = (req as any).session?.user;
+
+      const updatedLocation = await storage.updateLocation(req.params.id, locationData);
+      
+      if (!updatedLocation) {
+        return res.status(404).json({ error: "Location not found" });
+      }
+
+      // Audit log
+      await storage.createAuditLog({
+        tenantId,
+        userId: user.id,
+        category: "location_action",
+        action: "Location updated",
+        entityType: "location",
+        entityId: updatedLocation.id,
+        details: JSON.stringify({ changes: locationData }),
+      });
+
+      res.json(updatedLocation);
+    } catch (error) {
+      console.error("Update location error:", error);
+      res.status(400).json({ error: "Failed to update location" });
+    }
+  });
+
+  app.post("/api/admin/locations/:id/toggle-status", async (req, res) => {
+    try {
+      if (!requireOwner(req, res)) return;
+      
+      const { active } = z.object({ active: z.boolean() }).parse(req.body);
+      const tenantId = getTenantId(req);
+      const user = (req as any).session?.user;
+
+      const updatedLocation = await storage.updateLocation(req.params.id, { active });
+      
+      if (!updatedLocation) {
+        return res.status(404).json({ error: "Location not found" });
+      }
+
+      // Audit log
+      await storage.createAuditLog({
+        tenantId,
+        userId: user.id,
+        category: "location_action",
+        action: active ? "Location activated" : "Location deactivated",
+        entityType: "location",
+        entityId: updatedLocation.id,
+        details: JSON.stringify({ name: updatedLocation.name, active }),
+      });
+
+      res.json(updatedLocation);
+    } catch (error) {
+      console.error("Toggle location status error:", error);
+      res.status(400).json({ error: "Failed to toggle location status" });
     }
   });
 
