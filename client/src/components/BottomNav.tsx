@@ -1,5 +1,5 @@
 import { Link, useLocation } from "wouter";
-import { Home, Scale, DollarSign, Wallet, Clock, FileText, MoreHorizontal } from "lucide-react";
+import { Home, Scale, DollarSign, Wallet, Clock, FileText, MoreHorizontal, Settings } from "lucide-react";
 import { useTranslation } from "@/lib/i18n";
 import { useState } from "react";
 import {
@@ -12,6 +12,11 @@ import {
 export function BottomNav() {
   const [location] = useLocation();
   const { t } = useTranslation();
+  
+  // Get current user role from localStorage
+  const userStr = localStorage.getItem("user");
+  const user = userStr ? JSON.parse(userStr) : null;
+  const isOwner = user?.role === "rc_owner";
 
   // Primary navigation items (always visible)
   const primaryNavItems = [
@@ -25,6 +30,7 @@ export function BottomNav() {
   const secondaryNavItems = [
     { icon: Clock, label: t("nav.timeCard"), href: "/time-card", testId: "nav-time-card" },
     { icon: FileText, label: t("nav.reports"), href: "/reports", testId: "nav-reports" },
+    ...(isOwner ? [{ icon: Settings, label: t("nav.ownerConsole"), href: "/owner-console", testId: "nav-owner-console" }] : []),
   ];
 
   const allNavItems = [...primaryNavItems, ...secondaryNavItems];

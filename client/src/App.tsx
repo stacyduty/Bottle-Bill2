@@ -20,6 +20,7 @@ import MaterialsCatalog from "@/pages/MaterialsCatalog";
 import Reports from "@/pages/Reports";
 import AuditPrep from "@/pages/AuditPrep";
 import Billing from "@/pages/Billing";
+import OwnerConsole from "@/pages/OwnerConsole";
 import NotFound from "@/pages/not-found";
 
 function AuthenticatedLayout({ children }: { children: React.ReactNode }) {
@@ -116,6 +117,7 @@ function Router() {
       <PrivateRoute path="/reports" component={Reports} />
       <PrivateRoute path="/audit" component={AuditPrep} />
       <PrivateRoute path="/billing" component={Billing} />
+      <PrivateRoute path="/owner-console" component={OwnerConsole} />
       
       <Route component={NotFound} />
     </Switch>
