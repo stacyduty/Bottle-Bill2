@@ -1,191 +1,123 @@
-import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "@/lib/i18n";
-import { Card, CardHeader, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { 
-  DollarSign, 
-  FileText, 
-  CheckCircle2, 
-  Clock, 
-  TrendingUp,
   Scale,
+  DollarSign,
+  Wallet,
+  Clock,
   Package,
-  ClipboardList
+  FileText,
+  ClipboardList,
+  Settings,
+  Briefcase,
+  Users,
+  MapPin,
+  Archive,
+  BarChart3,
+  Calculator,
+  Download,
+  Upload,
+  type LucideIcon
 } from "lucide-react";
 import { Link } from "wouter";
 
+interface ActionButton {
+  icon: LucideIcon;
+  label: string;
+  href: string;
+  testId: string;
+}
+
 export default function Dashboard() {
   const { t } = useTranslation();
+  
+  // Get current user role from localStorage
+  const userStr = localStorage.getItem("user");
+  const user = userStr ? JSON.parse(userStr) : null;
+  const userRole = user?.role || "rc_buyer";
 
-  // Fetch real-time dashboard stats
-  const { data: statsData, isLoading } = useQuery({
-    queryKey: ["/api/dashboard/stats"],
-    refetchInterval: 10000, // Auto-refresh every 10 seconds
-  });
-
-  const stats = [
-    {
-      title: t("dashboard.todayTotal"),
-      value: isLoading ? "..." : `$${statsData?.todayTotal || "0.00"}`,
-      icon: DollarSign,
-      color: "text-green-600",
-      bgColor: "bg-green-50 dark:bg-green-950",
-    },
-    {
-      title: t("dashboard.ticketsToday"),
-      value: isLoading ? "..." : String(statsData?.ticketsToday || 0),
-      icon: FileText,
-      color: "text-blue-600",
-      bgColor: "bg-blue-50 dark:bg-blue-950",
-    },
-    {
-      title: t("dashboard.parkedTickets"),
-      value: isLoading ? "..." : String(statsData?.parkedTickets || 0),
-      icon: Clock,
-      color: "text-amber-600",
-      bgColor: "bg-amber-50 dark:bg-amber-950",
-    },
-    {
-      title: t("dashboard.completedTickets"),
-      value: isLoading ? "..." : String(statsData?.completedTickets || 0),
-      icon: CheckCircle2,
-      color: "text-emerald-600",
-      bgColor: "bg-emerald-50 dark:bg-emerald-950",
-    },
+  // Define all possible actions
+  const allActions: ActionButton[] = [
+    // Core actions (for all roles)
+    { icon: Scale, label: t("nav.buyer"), href: "/buyer", testId: "button-home-buyer" },
+    { icon: DollarSign, label: t("nav.cashier"), href: "/cashier", testId: "button-home-cashier" },
+    { icon: Wallet, label: t("nav.cashDrawer"), href: "/cash-drawer", testId: "button-home-cash-drawer" },
+    { icon: Clock, label: t("nav.timeCard"), href: "/time-card", testId: "button-home-time-card" },
+    
+    // Additional actions (for buyer+cashier and above)
+    { icon: Package, label: t("nav.materials"), href: "/materials", testId: "button-home-materials" },
+    { icon: FileText, label: t("nav.reports"), href: "/reports", testId: "button-home-reports" },
+    
+    // Manager/Owner actions
+    { icon: ClipboardList, label: "Audit Prep", href: "/audit", testId: "button-home-audit" },
+    { icon: Settings, label: t("nav.ownerConsole"), href: "/owner-console", testId: "button-home-owner-console" },
+    { icon: Briefcase, label: "Billing", href: "/billing", testId: "button-home-billing" },
+    { icon: Users, label: "Users", href: "/owner-console", testId: "button-home-users" },
+    { icon: MapPin, label: "Locations", href: "/owner-console", testId: "button-home-locations" },
+    { icon: Archive, label: "Shipments", href: "/owner-console", testId: "button-home-shipments" },
+    { icon: BarChart3, label: "Analytics", href: "/owner-console", testId: "button-home-analytics" },
+    { icon: Calculator, label: "DR-6 Report", href: "/reports", testId: "button-home-dr6" },
+    { icon: Download, label: "Export Data", href: "/reports", testId: "button-home-export" },
+    { icon: Upload, label: "Import Data", href: "/owner-console", testId: "button-home-import" },
   ];
 
-  const quickActions = [
-    { icon: Scale, label: t("nav.buyer"), href: "/buyer", testId: "link-buyer" },
-    { icon: DollarSign, label: t("nav.cashier"), href: "/cashier", testId: "link-cashier" },
-    { icon: Package, label: t("nav.materials"), href: "/materials", testId: "link-materials" },
-    { icon: ClipboardList, label: t("nav.reports"), href: "/reports", testId: "link-reports" },
-  ];
+  // Determine which actions to show based on role
+  let actions: ActionButton[] = [];
+  let gridCols = "grid-cols-2"; // Default for buyer (2x2)
 
-  const recentActivity = [
-    { 
-      action: "Ticket #189157 completed", 
-      amount: "$45.32", 
-      time: "2 min ago",
-      type: "completed"
-    },
-    { 
-      action: "Ticket #189156 parked", 
-      amount: "$67.89", 
-      time: "15 min ago",
-      type: "parked"
-    },
-    { 
-      action: "Material ALUM rate updated", 
-      amount: "$1.69/lb", 
-      time: "1 hour ago",
-      type: "update"
-    },
-    { 
-      action: "Ticket #189154 completed", 
-      amount: "$23.45", 
-      time: "2 hours ago",
-      type: "completed"
-    },
-  ];
+  if (userRole === "rc_owner" || userRole === "rc_manager") {
+    // Owner/Manager: 4x4 grid (16 buttons)
+    actions = allActions;
+    gridCols = "grid-cols-2 md:grid-cols-4";
+  } else if (userRole === "rc_buyer" && user?.hasCashDrawerAccess) {
+    // Buyer+Cashier: 3x2 grid (6 buttons)
+    actions = allActions.slice(0, 6);
+    gridCols = "grid-cols-2 md:grid-cols-3";
+  } else {
+    // Buyer only: 2x2 grid (4 buttons)
+    actions = allActions.slice(0, 4);
+    gridCols = "grid-cols-2";
+  }
 
   return (
-    <div className="min-h-screen bg-background p-4 md:p-6">
-      <div className="max-w-7xl mx-auto space-y-6">
+    <div className="min-h-screen bg-background p-4 md:p-8">
+      <div className="max-w-6xl mx-auto space-y-8">
         {/* Header */}
-        <div className="text-center md:text-left">
-          <h1 className="text-4xl md:text-5xl font-black font-display text-primary mb-2">
+        <div className="text-center">
+          <h1 className="text-3xl md:text-4xl font-black font-display text-primary mb-2">
             {t("dashboard.title")}
           </h1>
-          <p className="text-muted-foreground">
+          <p className="text-sm md:text-base text-muted-foreground">
             {new Date().toLocaleDateString("en-US", {
               weekday: "long",
-              year: "numeric",
               month: "long",
               day: "numeric",
             })}
           </p>
         </div>
 
-        {/* Stats Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-          {stats.map((stat, index) => {
-            const Icon = stat.icon;
+        {/* Role-based Action Grid */}
+        <div className={`grid ${gridCols} gap-4 md:gap-6`}>
+          {actions.map((action) => {
+            const Icon = action.icon;
             return (
-              <Card key={index} className="border-2 hover-elevate">
-                <CardContent className="p-6">
-                  <div className="flex items-center justify-between mb-3">
-                    <div className={`p-3 rounded-lg ${stat.bgColor}`}>
-                      <Icon className={`w-6 h-6 ${stat.color}`} />
-                    </div>
-                    <TrendingUp className="w-4 h-4 text-muted-foreground" />
-                  </div>
-                  <p className="text-sm text-muted-foreground font-medium mb-1">
-                    {stat.title}
-                  </p>
-                  <p className="text-3xl font-black font-display">
-                    {stat.value}
-                  </p>
-                </CardContent>
-              </Card>
+              <Button
+                key={action.href}
+                asChild
+                variant="outline"
+                size="xxl"
+                className="w-full flex-col gap-3 min-h-28 md:min-h-32"
+                data-testid={action.testId}
+              >
+                <Link href={action.href}>
+                  <Icon className="w-10 h-10 md:w-12 md:h-12" />
+                  <span className="text-sm md:text-base font-bold uppercase tracking-wide">
+                    {action.label}
+                  </span>
+                </Link>
+              </Button>
             );
           })}
-        </div>
-
-        <div className="grid lg:grid-cols-3 gap-6">
-          {/* Quick Actions */}
-          <Card className="border-2 lg:col-span-1">
-            <CardHeader>
-              <h2 className="text-2xl font-bold">{t("dashboard.quickActions")}</h2>
-            </CardHeader>
-            <CardContent className="grid grid-cols-2 gap-3">
-              {quickActions.map((action, index) => {
-                const Icon = action.icon;
-                return (
-                  <Link key={index} href={action.href}>
-                    <Button
-                      variant="outline"
-                      className="w-full h-24 flex flex-col gap-2 hover-elevate"
-                      data-testid={action.testId}
-                    >
-                      <Icon className="w-8 h-8" />
-                      <span className="text-sm font-semibold">{action.label}</span>
-                    </Button>
-                  </Link>
-                );
-              })}
-            </CardContent>
-          </Card>
-
-          {/* Recent Activity */}
-          <Card className="border-2 lg:col-span-2">
-            <CardHeader>
-              <h2 className="text-2xl font-bold">{t("dashboard.recentActivity")}</h2>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              {recentActivity.map((activity, index) => (
-                <div
-                  key={index}
-                  className="flex items-center justify-between p-3 border rounded-lg hover-elevate"
-                >
-                  <div className="flex-1">
-                    <p className="font-semibold">{activity.action}</p>
-                    <p className="text-sm text-muted-foreground">{activity.time}</p>
-                  </div>
-                  <div className="text-right">
-                    <p className={`text-lg font-bold font-mono ${
-                      activity.type === 'completed' 
-                        ? 'text-green-600' 
-                        : activity.type === 'parked'
-                        ? 'text-amber-600'
-                        : 'text-blue-600'
-                    }`}>
-                      {activity.amount}
-                    </p>
-                  </div>
-                </div>
-              ))}
-            </CardContent>
-          </Card>
         </div>
       </div>
     </div>
