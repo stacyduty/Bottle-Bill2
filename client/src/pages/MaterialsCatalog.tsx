@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { useTranslation } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardContent } from "@/components/ui/card";
@@ -12,19 +13,10 @@ import {
   DialogTitle,
   DialogFooter,
 } from "@/components/ui/dialog";
-import { Plus, Edit, Package } from "lucide-react";
+import { Plus, Edit, Package, Loader2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
-
-interface Material {
-  id: string;
-  code: string;
-  name: string;
-  rate: number;
-  basis: string;
-  smallCrv: number;
-  largeCrv: number;
-  isActive: boolean;
-}
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import type { Material } from "@shared/schema";
 
 export default function MaterialsCatalog() {
   const { t } = useTranslation();
@@ -40,49 +32,37 @@ export default function MaterialsCatalog() {
     largeCrv: "0.10",
   });
 
-  // Mock materials data for MVP
-  const [materials, setMaterials] = useState<Material[]>([
-    {
-      id: "1",
-      code: "ALUM",
-      name: "Aluminum",
-      rate: 1.69,
-      basis: "SW",
-      smallCrv: 0.05,
-      largeCrv: 0.10,
-      isActive: true,
+  // Fetch materials from backend
+  const { data: materials = [], isLoading } = useQuery<Material[]>({
+    queryKey: ["/api/materials"],
+  });
+
+  // Create/Update material mutation
+  const saveMutation = useMutation({
+    mutationFn: async (data: any) => {
+      const method = editingMaterial ? "PATCH" : "POST";
+      const url = editingMaterial 
+        ? `/api/materials/${editingMaterial.id}` 
+        : "/api/materials";
+      const res = await apiRequest(method, url, data);
+      return res.json();
     },
-    {
-      id: "2",
-      code: "PET",
-      name: "PET Plastic",
-      rate: 1.60,
-      basis: "SW",
-      smallCrv: 0.05,
-      largeCrv: 0.10,
-      isActive: true,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/materials"] });
+      toast({
+        title: "Success",
+        description: editingMaterial ? "Material updated" : "Material created",
+      });
+      setShowDialog(false);
     },
-    {
-      id: "3",
-      code: "GLASS",
-      name: "Glass",
-      rate: 0.10,
-      basis: "SW",
-      smallCrv: 0.05,
-      largeCrv: 0.10,
-      isActive: true,
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to save material",
+        variant: "destructive",
+      });
     },
-    {
-      id: "4",
-      code: "HDPE",
-      name: "HDPE Plastic",
-      rate: 1.20,
-      basis: "SW",
-      smallCrv: 0.05,
-      largeCrv: 0.10,
-      isActive: true,
-    },
-  ]);
+  });
 
   const handleAdd = () => {
     setEditingMaterial(null);
@@ -120,8 +100,7 @@ export default function MaterialsCatalog() {
       return;
     }
 
-    const materialData: Material = {
-      id: editingMaterial?.id || Date.now().toString(),
+    const materialData = {
       code: formData.code.toUpperCase(),
       name: formData.name,
       rate: parseFloat(formData.rate),
@@ -131,21 +110,7 @@ export default function MaterialsCatalog() {
       isActive: true,
     };
 
-    if (editingMaterial) {
-      setMaterials(materials.map(m => m.id === editingMaterial.id ? materialData : m));
-      toast({
-        title: "Material Updated",
-        description: `${materialData.code} has been updated`,
-      });
-    } else {
-      setMaterials([...materials, materialData]);
-      toast({
-        title: "Material Added",
-        description: `${materialData.code} has been added to the catalog`,
-      });
-    }
-
-    setShowDialog(false);
+    saveMutation.mutate(materialData);
   };
 
   return (
@@ -168,8 +133,20 @@ export default function MaterialsCatalog() {
         </div>
 
         {/* Materials Grid */}
-        <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {materials.map((material) => (
+        {isLoading ? (
+          <div className="flex items-center justify-center py-12">
+            <Loader2 className="w-8 h-8 animate-spin text-primary" />
+          </div>
+        ) : materials.length === 0 ? (
+          <Card className="border-2 col-span-full">
+            <CardContent className="text-center py-12">
+              <Package className="w-16 h-16 mx-auto mb-4 text-muted-foreground/50" />
+              <p className="text-lg text-muted-foreground">No materials found</p>
+            </CardContent>
+          </Card>
+        ) : (
+          <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {materials.map((material) => (
             <Card
               key={material.id}
               className="border-2 hover-elevate"
@@ -224,7 +201,8 @@ export default function MaterialsCatalog() {
               </CardContent>
             </Card>
           ))}
-        </div>
+          </div>
+        )}
       </div>
 
       {/* Add/Edit Dialog */}
