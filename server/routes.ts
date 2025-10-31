@@ -244,6 +244,165 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Cash Drawer Routes
+  app.get("/api/cash-drawer/active", async (req, res) => {
+    try {
+      const tenantId = getTenantId(req);
+      const user = (req as any).session?.user;
+      if (!user) {
+        return res.status(401).json({ error: "Not authenticated" });
+      }
+
+      const drawer = await storage.getActiveCashDrawer(tenantId, user.id);
+      res.json(drawer || null);
+    } catch (error) {
+      res.status(500).json({ error: "Server error" });
+    }
+  });
+
+  app.get("/api/cash-drawer/:id/transactions", async (req, res) => {
+    try {
+      const transactions = await storage.getCashDrawerTransactions(req.params.id);
+      res.json(transactions);
+    } catch (error) {
+      res.status(500).json({ error: "Server error" });
+    }
+  });
+
+  app.post("/api/cash-drawer/open", async (req, res) => {
+    try {
+      const tenantId = getTenantId(req);
+      const user = (req as any).session?.user;
+      
+      if (!user) {
+        return res.status(401).json({ error: "Not authenticated" });
+      }
+
+      // Check if user has cash drawer access
+      if (!user.hasCashDrawerAccess) {
+        return res.status(403).json({ error: "No cash drawer access" });
+      }
+
+      // Check if drawer already open
+      const existingDrawer = await storage.getActiveCashDrawer(tenantId, user.id);
+      if (existingDrawer) {
+        return res.status(400).json({ error: "Drawer already open" });
+      }
+
+      const { startingCash, notes } = req.body;
+
+      // Create new drawer
+      const drawer = await storage.createCashDrawer({
+        tenantId,
+        userId: user.id,
+        status: "open",
+        startingCash: parseFloat(startingCash || "0").toFixed(2),
+        expectedCash: parseFloat(startingCash || "0").toFixed(2),
+      });
+
+      // Log starting cash transaction
+      if (parseFloat(startingCash) > 0) {
+        await storage.createCashDrawerTransaction({
+          drawerId: drawer.id,
+          tenantId,
+          type: "starting_cash",
+          amount: parseFloat(startingCash).toFixed(2),
+          description: notes || "Starting cash",
+          createdBy: user.id,
+        });
+      }
+
+      // Audit log
+      await storage.createAuditLog({
+        tenantId,
+        userId: user.id,
+        category: "drawer_open",
+        action: "Cash drawer opened",
+        entityType: "cash_drawer",
+        entityId: drawer.id,
+        details: JSON.stringify({ startingCash, notes }),
+      });
+
+      res.json(drawer);
+    } catch (error) {
+      console.error("Error opening cash drawer:", error);
+      res.status(500).json({ error: "Server error" });
+    }
+  });
+
+  app.post("/api/cash-drawer/close", async (req, res) => {
+    try {
+      const tenantId = getTenantId(req);
+      const user = (req as any).session?.user;
+      
+      if (!user) {
+        return res.status(401).json({ error: "Not authenticated" });
+      }
+
+      const { drawerId, actualCash, notes } = req.body;
+
+      const drawer = await storage.getCashDrawer(drawerId);
+      if (!drawer) {
+        return res.status(404).json({ error: "Drawer not found" });
+      }
+
+      if (drawer.status !== "open") {
+        return res.status(400).json({ error: "Drawer already closed" });
+      }
+
+      // Calculate shortage
+      const expected = parseFloat(drawer.expectedCash);
+      const actual = parseFloat(actualCash);
+      const shortage = (expected - actual).toFixed(2);
+
+      // Update drawer
+      const updatedDrawer = await storage.updateCashDrawer(drawerId, {
+        status: "closed",
+        actualCash: actual.toFixed(2),
+        shortage,
+        notes,
+        closedAt: new Date(),
+        closedBy: user.id,
+      });
+
+      // Audit log
+      await storage.createAuditLog({
+        tenantId,
+        userId: user.id,
+        category: "drawer_close",
+        action: "Cash drawer closed",
+        entityType: "cash_drawer",
+        entityId: drawerId,
+        details: JSON.stringify({ 
+          expectedCash: expected, 
+          actualCash: actual, 
+          shortage,
+          notes 
+        }),
+      });
+
+      res.json(updatedDrawer);
+    } catch (error) {
+      console.error("Error closing cash drawer:", error);
+      res.status(500).json({ error: "Server error" });
+    }
+  });
+
+  app.get("/api/cash-drawer/history", async (req, res) => {
+    try {
+      const tenantId = getTenantId(req);
+      const { from, to } = req.query;
+      
+      const fromDate = from ? new Date(from as string) : undefined;
+      const toDate = to ? new Date(to as string) : undefined;
+      
+      const drawers = await storage.getCashDrawerHistory(tenantId, fromDate, toDate);
+      res.json(drawers);
+    } catch (error) {
+      res.status(500).json({ error: "Server error" });
+    }
+  });
+
   // Ticket Routes
   app.get("/api/tickets/parked", async (req, res) => {
     try {
@@ -271,6 +430,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const ticketData = ticketSchema.parse(req.body);
       const tenantId = getTenantId(req);
+
+      // Check if active cash drawer exists
+      const activeDrawer = await storage.getActiveCashDrawerForTenant(tenantId);
+      if (!activeDrawer) {
+        return res.status(400).json({ error: "No active cash drawer. Please open a cash drawer first." });
+      }
 
       // Calculate total payment amount
       const totalAmount = ticketData.lines.reduce(
@@ -336,6 +501,27 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       if (!ticket) {
         return res.status(404).json({ error: "Ticket not found" });
+      }
+
+      // If cash payment, update active cash drawer
+      if (paymentData.paymentMethod === "cash") {
+        const activeDrawer = await storage.getActiveCashDrawerForTenant(tenantId);
+        if (activeDrawer) {
+          // Log cash drawer transaction
+          await storage.createCashDrawerTransaction({
+            drawerId: activeDrawer.id,
+            tenantId,
+            type: "ticket_payment",
+            amount: paymentData.paymentAmount,
+            ticketId: ticket.id,
+            description: `Ticket #${ticket.ticketNumber} payment`,
+            createdBy: paymentData.cashierId,
+          });
+
+          // Update expected cash
+          const newExpected = (parseFloat(activeDrawer.expectedCash) + parseFloat(paymentData.paymentAmount)).toFixed(2);
+          await storage.updateDrawerExpectedCash(activeDrawer.id, newExpected);
+        }
       }
 
       // Audit log
