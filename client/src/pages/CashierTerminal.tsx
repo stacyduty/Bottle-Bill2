@@ -198,20 +198,20 @@ export default function CashierTerminal() {
                               #{ticket.ticketNumber}
                             </p>
                             <p className="text-sm text-muted-foreground">
-                              {ticket.customerName}
+                              {ticket.customer?.firstName} {ticket.customer?.lastName}
                             </p>
                           </div>
                           <div className="text-right">
                             <p className="text-2xl font-black font-display text-primary">
-                              ${ticket.totalAmount.toFixed(2)}
+                              ${ticket.paymentAmount}
                             </p>
                             <p className="text-xs text-muted-foreground">
-                              {ticket.itemsCount} items
+                              {ticket.lines?.length || 0} items
                             </p>
                           </div>
                         </div>
                         <div className="flex justify-between items-center text-xs text-muted-foreground mt-2 pt-2 border-t">
-                          <span>Buyer: {ticket.buyerName}</span>
+                          <span>Buyer: {ticket.buyer?.firstName} {ticket.buyer?.lastName}</span>
                           <span>
                             {new Date(ticket.createdAt).toLocaleTimeString()}
                           </span>
@@ -245,12 +245,12 @@ export default function CashierTerminal() {
                           #{selectedTicket.ticketNumber}
                         </h2>
                         <p className="text-lg text-muted-foreground">
-                          {selectedTicket.customerName}
+                          {selectedTicket.customer?.firstName} {selectedTicket.customer?.lastName}
                         </p>
                       </div>
                       <div className="text-right">
                         <p className="text-4xl font-black font-display text-primary">
-                          ${selectedTicket.totalAmount.toFixed(2)}
+                          ${selectedTicket.paymentAmount}
                         </p>
                       </div>
                     </div>

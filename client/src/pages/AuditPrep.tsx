@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useMutation } from "@tanstack/react-query";
 import { useTranslation } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardContent } from "@/components/ui/card";
@@ -15,6 +16,7 @@ import {
   Bot
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { apiRequest } from "@/lib/queryClient";
 
 export default function AuditPrep() {
   const { t } = useTranslation();
@@ -66,37 +68,40 @@ export default function AuditPrep() {
     });
   };
 
-  const handleSendMessage = () => {
+  // AI chatbot mutation
+  const chatMutation = useMutation({
+    mutationFn: async (message: string) => {
+      const res = await apiRequest("POST", "/api/chatbot", { message });
+      return res.json();
+    },
+  });
+
+  const handleSendMessage = async () => {
     if (!userMessage.trim()) return;
 
     // Add user message
-    setChatMessages([
+    const newMessages = [
       ...chatMessages,
-      { role: "user", content: userMessage },
-    ]);
+      { role: "user" as const, content: userMessage },
+    ];
+    setChatMessages(newMessages);
+    setUserMessage("");
 
-    // Simulate AI response (in real implementation, this calls OpenAI API)
-    setTimeout(() => {
-      let response = "";
-      const msg = userMessage.toLowerCase();
+    try {
+      // Call real OpenAI API
+      const result = await chatMutation.mutateAsync(userMessage);
       
-      if (msg.includes("audit") && msg.includes("process")) {
-        response = "The CalRecycle audit process has 5 key steps:\n\n1. **Notification** (30 days notice)\n2. **Desk Audit** - Review of submitted reports\n3. **On-Site Inspection** - Scale verification and signature checks\n4. **Findings & Corrections** - 30-day fix period if issues found\n5. **Follow-Up** - Re-audit if needed\n\nYour BottleBill.app exports match exactly what auditors need!";
-      } else if (msg.includes("signature") || msg.includes("sig")) {
-        response = "Every ticket MUST have:\n✓ Customer signature captured\n✓ Name & address for payments >$100\n✓ CA Driver License scanned\n\nNo signature = audit flag! Your app requires signatures before parking tickets, so you're 100% compliant.";
-      } else if (msg.includes("record") || msg.includes("keep")) {
-        response = "CalRecycle requires 3-year record retention:\n• All receipts with signatures\n• Shipping records (Methods #1/#2)\n• Material logs with contamination %\n\nYour app auto-indexes all records for the 3-year period!";
-      } else {
-        response = "I can help with:\n• Audit process overview\n• Required documentation\n• Signature compliance\n• Record retention rules\n• Report generation\n\nWhat would you like to know?";
-      }
-
       setChatMessages(prev => [
         ...prev,
-        { role: "assistant", content: response },
+        { role: "assistant" as const, content: result.response },
       ]);
-    }, 1000);
-
-    setUserMessage("");
+    } catch (error) {
+      toast({
+        title: "Error",
+        description: "Failed to get AI response. Please try again.",
+        variant: "destructive",
+      });
+    }
   };
 
   return (

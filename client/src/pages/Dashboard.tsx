@@ -1,3 +1,4 @@
+import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "@/lib/i18n";
 import { Card, CardHeader, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -16,31 +17,37 @@ import { Link } from "wouter";
 export default function Dashboard() {
   const { t } = useTranslation();
 
+  // Fetch real-time dashboard stats
+  const { data: statsData, isLoading } = useQuery({
+    queryKey: ["/api/dashboard/stats"],
+    refetchInterval: 10000, // Auto-refresh every 10 seconds
+  });
+
   const stats = [
     {
       title: t("dashboard.todayTotal"),
-      value: "$1,234.56",
+      value: isLoading ? "..." : `$${statsData?.todayTotal || "0.00"}`,
       icon: DollarSign,
       color: "text-green-600",
       bgColor: "bg-green-50 dark:bg-green-950",
     },
     {
       title: t("dashboard.ticketsToday"),
-      value: "27",
+      value: isLoading ? "..." : String(statsData?.ticketsToday || 0),
       icon: FileText,
       color: "text-blue-600",
       bgColor: "bg-blue-50 dark:bg-blue-950",
     },
     {
       title: t("dashboard.parkedTickets"),
-      value: "5",
+      value: isLoading ? "..." : String(statsData?.parkedTickets || 0),
       icon: Clock,
       color: "text-amber-600",
       bgColor: "bg-amber-50 dark:bg-amber-950",
     },
     {
       title: t("dashboard.completedTickets"),
-      value: "22",
+      value: isLoading ? "..." : String(statsData?.completedTickets || 0),
       icon: CheckCircle2,
       color: "text-emerald-600",
       bgColor: "bg-emerald-50 dark:bg-emerald-950",
