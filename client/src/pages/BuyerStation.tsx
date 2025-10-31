@@ -116,7 +116,7 @@ export default function BuyerStation() {
 
     const rate = parseFloat(material.rate);
     const scrapAmount = net * rate;
-    const containerAmount = (small * parseFloat(material.smallContainerCrv)) + (large * parseFloat(material.largeContainerCrv));
+    const containerAmount = (small * parseFloat(material.smallContainerCrv || "0")) + (large * parseFloat(material.largeContainerCrv || "0"));
     const totalAmount = scrapAmount + containerAmount;
 
     const newLine: TicketLine = {
@@ -154,14 +154,7 @@ export default function BuyerStation() {
   };
 
   const handleParkTicket = async () => {
-    if (!customer || !customer.id) {
-      toast({
-        title: "No Customer",
-        description: "Please scan a customer ID first",
-        variant: "destructive",
-      });
-      return;
-    }
+    const totalAmount = parseFloat(getTotalAmount());
 
     if (lines.length === 0) {
       toast({
@@ -181,14 +174,41 @@ export default function BuyerStation() {
       return;
     }
 
+    // Warn if ticket >$100 without ID scan (CalRecycle compliance)
+    if (!customer && totalAmount > 100) {
+      toast({
+        title: "⚠️ CalRecycle Warning",
+        description: "Transactions over $100 require customer ID scan (PRC §14573.5). Please scan ID before parking.",
+        variant: "destructive",
+        duration: 6000,
+      });
+      return;
+    }
+
     try {
-      // Get buyerId from localStorage (mock user session)
+      // Get buyerId from localStorage
       const userStr = localStorage.getItem("user");
       const user = userStr ? JSON.parse(userStr) : null;
       const buyerId = user?.id || "buyer-default";
 
+      // Create anonymous customer if not scanned
+      let customerId = customer?.id;
+      if (!customerId) {
+        const anonymousCustomer = await createCustomerMutation.mutateAsync({
+          firstName: "Walk-in",
+          lastName: "Customer",
+          address: "Not Scanned",
+          city: "N/A",
+          state: "CA",
+          zip: "00000",
+          licenseNumber: `ANON-${Date.now()}`,
+          dateOfBirth: "1990-01-01",
+        });
+        customerId = anonymousCustomer.id;
+      }
+
       const ticketData = {
-        customerId: customer.id,
+        customerId,
         buyerId,
         buyerSignature: signature,
         lines: lines.map(line => ({
@@ -225,33 +245,38 @@ export default function BuyerStation() {
   };
 
   return (
-    <div className="min-h-screen bg-background p-4 md:p-6">
+    <div className="min-h-screen bg-background p-4 md:p-6 relative">
+      {/* Floating ID Scanner Button */}
+      <Button
+        size="icon"
+        variant="default"
+        className="fixed top-20 right-4 z-50 w-16 h-16 rounded-full shadow-lg"
+        onClick={() => setShowScanner(true)}
+        data-testid="button-scan-id-float"
+      >
+        <Camera className="w-7 h-7" />
+      </Button>
+
       <div className="max-w-2xl mx-auto space-y-6">
         {/* Header */}
         <div className="text-center">
           <h1 className="text-4xl font-black font-display text-primary mb-2">
             {t("buyer.title")}
           </h1>
+          {!customer && (
+            <p className="text-sm text-muted-foreground">
+              Tap camera icon to scan customer ID (required for $100+)
+            </p>
+          )}
         </div>
 
-        {/* Customer Info */}
-        <Card className="border-2">
-          <CardHeader className="pb-4">
-            <h2 className="text-xl font-bold">{t("buyer.customer")}</h2>
-          </CardHeader>
-          <CardContent>
-            {!customer ? (
-              <Button
-                size="lg"
-                variant="default"
-                className="w-full min-h-16 text-xl font-bold"
-                onClick={() => setShowScanner(true)}
-                data-testid="button-scan-id"
-              >
-                <Camera className="w-6 h-6 mr-3" />
-                {t("buyer.scanIdBtn")}
-              </Button>
-            ) : (
+        {/* Customer Info - Only show if scanned */}
+        {customer && (
+          <Card className="border-2">
+            <CardHeader className="pb-4">
+              <h2 className="text-xl font-bold">{t("buyer.customer")}</h2>
+            </CardHeader>
+            <CardContent>
               <div className="space-y-2 text-sm">
                 <p className="text-lg font-bold">
                   {customer.firstName} {customer.lastName}
@@ -264,12 +289,12 @@ export default function BuyerStation() {
                   DL: {customer.licenseNumber}
                 </p>
               </div>
-            )}
-          </CardContent>
-        </Card>
+            </CardContent>
+          </Card>
+        )}
 
-        {/* Add Material Line */}
-        {customer && (
+        {/* Add Material Line - Always show */}
+        {(
           <Card className="border-2">
             <CardHeader className="pb-4">
               <h2 className="text-xl font-bold">{t("buyer.addMaterial")}</h2>
@@ -427,7 +452,7 @@ export default function BuyerStation() {
         )}
 
         {/* Signature */}
-        {customer && lines.length > 0 && (
+        {lines.length > 0 && (
           <Card className="border-2">
             <CardHeader className="pb-4">
               <h2 className="text-xl font-bold">{t("buyer.signature")}</h2>
@@ -442,16 +467,16 @@ export default function BuyerStation() {
         )}
 
         {/* Park Ticket Button */}
-        {customer && lines.length > 0 && (
+        {lines.length > 0 && (
           <Button
             size="lg"
             variant="default"
             className="w-full min-h-20 text-2xl font-black font-display bg-primary hover:bg-primary/90 shadow-lg"
             onClick={handleParkTicket}
-            disabled={!signature}
+            disabled={!signature || parkTicketMutation.isPending}
             data-testid="button-park-ticket"
           >
-            {t("buyer.parkTicket")}
+            {parkTicketMutation.isPending ? "Parking..." : t("buyer.parkTicket")}
           </Button>
         )}
       </div>

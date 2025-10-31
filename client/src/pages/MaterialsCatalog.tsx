@@ -182,7 +182,7 @@ export default function MaterialsCatalog() {
                     {t("materials.rate")}
                   </p>
                   <p className="text-2xl font-black font-display text-green-600">
-                    ${material.rate.toFixed(2)}/lb
+                    ${parseFloat(material.rate).toFixed(2)}/lb
                   </p>
                 </div>
                 <div className="grid grid-cols-2 gap-2 text-sm">
@@ -193,7 +193,7 @@ export default function MaterialsCatalog() {
                   <div className="p-2 bg-muted rounded">
                     <p className="text-xs text-muted-foreground">CRV</p>
                     <p className="font-bold font-mono">
-                      ${material.smallCrv.toFixed(2)}/${material.largeCrv.toFixed(2)}
+                      ${parseFloat(material.smallCrv || "0").toFixed(2)}/${parseFloat(material.largeCrv || "0").toFixed(2)}
                     </p>
                   </div>
                 </div>
