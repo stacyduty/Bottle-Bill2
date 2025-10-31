@@ -57,6 +57,12 @@ export const cashDrawerStatus = pgEnum("cash_drawer_status", [
   "closed"
 ]);
 
+export const timeCardStatus = pgEnum("time_card_status", [
+  "clocked_in",
+  "on_break",
+  "clocked_out"
+]);
+
 // Tables
 export const subscriptionStatus = pgEnum("subscription_status", [
   "trial",
@@ -267,6 +273,29 @@ export const cashDrawerTransactions = pgTable("cash_drawer_transactions", {
   typeIdx: index("cash_drawer_transactions_type_idx").on(table.type),
 }));
 
+export const timeCards = pgTable("time_cards", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  tenantId: varchar("tenant_id").references(() => tenants.id).notNull(),
+  userId: varchar("user_id").references(() => users.id).notNull(),
+  status: timeCardStatus("status").notNull().default("clocked_in"),
+  clockIn: timestamp("clock_in").notNull().defaultNow(),
+  clockOut: timestamp("clock_out"),
+  breakStart: timestamp("break_start"),
+  breakEnd: timestamp("break_end"),
+  breakDuration: integer("break_duration").default(0), // Total break time in minutes
+  totalHours: decimal("total_hours", { precision: 10, scale: 2 }),
+  breakTaken: boolean("break_taken").notNull().default(false), // Whether 30-min break was taken
+  breakCompliant: boolean("break_compliant").notNull().default(true), // California law compliance
+  breakWarningShown: boolean("break_warning_shown").notNull().default(false), // Warning shown at 4.5 hours
+  notes: text("notes"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (table) => ({
+  tenantIdx: index("time_cards_tenant_idx").on(table.tenantId),
+  userIdx: index("time_cards_user_idx").on(table.userId),
+  statusIdx: index("time_cards_status_idx").on(table.status),
+  clockInIdx: index("time_cards_clock_in_idx").on(table.clockIn),
+}));
+
 // Relations
 export const tenantsRelations = relations(tenants, ({ many }) => ({
   users: many(users),
@@ -411,6 +440,17 @@ export const cashDrawerTransactionsRelations = relations(cashDrawerTransactions,
   }),
 }));
 
+export const timeCardsRelations = relations(timeCards, ({ one }) => ({
+  tenant: one(tenants, {
+    fields: [timeCards.tenantId],
+    references: [tenants.id],
+  }),
+  user: one(users, {
+    fields: [timeCards.userId],
+    references: [users.id],
+  }),
+}));
+
 // Zod Schemas
 export const insertTenantSchema = createInsertSchema(tenants).omit({ id: true, createdAt: true });
 export const insertUserSchema = createInsertSchema(users).omit({ id: true, createdAt: true });
@@ -429,6 +469,7 @@ export const insertAuditTrailSchema = createInsertSchema(auditTrail).omit({ id: 
 export const insertInvoiceSchema = createInsertSchema(invoices).omit({ id: true, createdAt: true });
 export const insertCashDrawerSchema = createInsertSchema(cashDrawers).omit({ id: true, openedAt: true, closedAt: true });
 export const insertCashDrawerTransactionSchema = createInsertSchema(cashDrawerTransactions).omit({ id: true, createdAt: true });
+export const insertTimeCardSchema = createInsertSchema(timeCards).omit({ id: true, createdAt: true, clockIn: true });
 
 // Types
 export type Tenant = typeof tenants.$inferSelect;
@@ -463,6 +504,9 @@ export type InsertCashDrawer = z.infer<typeof insertCashDrawerSchema>;
 
 export type CashDrawerTransaction = typeof cashDrawerTransactions.$inferSelect;
 export type InsertCashDrawerTransaction = z.infer<typeof insertCashDrawerTransactionSchema>;
+
+export type TimeCard = typeof timeCards.$inferSelect;
+export type InsertTimeCard = z.infer<typeof insertTimeCardSchema>;
 
 // Extended types for frontend use
 export type TicketWithDetails = Ticket & {

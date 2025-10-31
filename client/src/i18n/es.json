@@ -22,6 +22,7 @@
     "dashboard": "Panel",
     "buyer": "Estación de Compra",
     "cashier": "Terminal de Caja",
+    "cashDrawer": "Caja Registradora",
     "materials": "Catálogo de Materiales",
     "reports": "Reportes",
     "audit": "Prep. Auditoría",

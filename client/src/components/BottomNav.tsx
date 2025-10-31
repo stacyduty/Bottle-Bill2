@@ -1,5 +1,5 @@
 import { Link, useLocation } from "wouter";
-import { Home, Scale, DollarSign, FileText, Bot } from "lucide-react";
+import { Home, Scale, DollarSign, Wallet, FileText, Bot } from "lucide-react";
 import { useTranslation } from "@/lib/i18n";
 
 export function BottomNav() {
@@ -10,6 +10,7 @@ export function BottomNav() {
     { icon: Home, label: t("nav.dashboard"), href: "/dashboard", testId: "nav-dashboard" },
     { icon: Scale, label: t("nav.buyer"), href: "/buyer", testId: "nav-buyer" },
     { icon: DollarSign, label: t("nav.cashier"), href: "/cashier", testId: "nav-cashier" },
+    { icon: Wallet, label: t("nav.cashDrawer"), href: "/cash-drawer", testId: "nav-cash-drawer" },
     { icon: FileText, label: t("nav.reports"), href: "/reports", testId: "nav-reports" },
     { icon: Bot, label: "BUZZ", href: "/audit", testId: "nav-buzz" },
   ];
