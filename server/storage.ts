@@ -10,6 +10,8 @@ import {
   ticketLines,
   shipments,
   auditTrail,
+  cashDrawers,
+  cashDrawerTransactions,
   type User,
   type InsertUser,
   type Tenant,
@@ -27,6 +29,10 @@ import {
   type AuditTrail,
   type InsertAuditTrail,
   type TicketWithDetails,
+  type CashDrawer,
+  type InsertCashDrawer,
+  type CashDrawerTransaction,
+  type InsertCashDrawerTransaction,
 } from "@shared/schema";
 
 export interface IStorage {
@@ -67,6 +73,19 @@ export interface IStorage {
   // Audit Trail
   createAuditLog(log: InsertAuditTrail): Promise<AuditTrail>;
   getAuditLogs(tenantId: string, from?: Date, to?: Date): Promise<AuditTrail[]>;
+  
+  // Cash Drawers
+  getActiveCashDrawer(tenantId: string, userId: string): Promise<CashDrawer | undefined>;
+  getActiveCashDrawerForTenant(tenantId: string): Promise<CashDrawer | undefined>;
+  getCashDrawer(id: string): Promise<CashDrawer | undefined>;
+  createCashDrawer(drawer: InsertCashDrawer): Promise<CashDrawer>;
+  updateCashDrawer(id: string, drawer: Partial<CashDrawer>): Promise<CashDrawer | undefined>;
+  getCashDrawerHistory(tenantId: string, from?: Date, to?: Date): Promise<CashDrawer[]>;
+  
+  // Cash Drawer Transactions
+  createCashDrawerTransaction(transaction: InsertCashDrawerTransaction): Promise<CashDrawerTransaction>;
+  getCashDrawerTransactions(drawerId: string): Promise<CashDrawerTransaction[]>;
+  updateDrawerExpectedCash(drawerId: string, amount: string): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -290,6 +309,91 @@ export class DatabaseStorage implements IStorage {
     }
     
     return await query.orderBy(desc(auditTrail.createdAt));
+  }
+
+  // Cash Drawers
+  async getActiveCashDrawer(tenantId: string, userId: string): Promise<CashDrawer | undefined> {
+    const [drawer] = await db
+      .select()
+      .from(cashDrawers)
+      .where(and(
+        eq(cashDrawers.tenantId, tenantId),
+        eq(cashDrawers.userId, userId),
+        eq(cashDrawers.status, "open")
+      ))
+      .orderBy(desc(cashDrawers.openedAt))
+      .limit(1);
+    return drawer || undefined;
+  }
+
+  async getActiveCashDrawerForTenant(tenantId: string): Promise<CashDrawer | undefined> {
+    const [drawer] = await db
+      .select()
+      .from(cashDrawers)
+      .where(and(
+        eq(cashDrawers.tenantId, tenantId),
+        eq(cashDrawers.status, "open")
+      ))
+      .orderBy(desc(cashDrawers.openedAt))
+      .limit(1);
+    return drawer || undefined;
+  }
+
+  async getCashDrawer(id: string): Promise<CashDrawer | undefined> {
+    const [drawer] = await db
+      .select()
+      .from(cashDrawers)
+      .where(eq(cashDrawers.id, id));
+    return drawer || undefined;
+  }
+
+  async createCashDrawer(insertDrawer: InsertCashDrawer): Promise<CashDrawer> {
+    const [drawer] = await db.insert(cashDrawers).values(insertDrawer).returning();
+    return drawer;
+  }
+
+  async updateCashDrawer(id: string, drawerData: Partial<CashDrawer>): Promise<CashDrawer | undefined> {
+    const [drawer] = await db
+      .update(cashDrawers)
+      .set(drawerData)
+      .where(eq(cashDrawers.id, id))
+      .returning();
+    return drawer || undefined;
+  }
+
+  async getCashDrawerHistory(tenantId: string, from?: Date, to?: Date): Promise<CashDrawer[]> {
+    let query = db.select().from(cashDrawers).where(eq(cashDrawers.tenantId, tenantId));
+    
+    if (from && to) {
+      query = query.where(and(
+        eq(cashDrawers.tenantId, tenantId),
+        gte(cashDrawers.openedAt, from),
+        lte(cashDrawers.openedAt, to)
+      )) as any;
+    }
+    
+    return await query.orderBy(desc(cashDrawers.openedAt));
+  }
+
+  // Cash Drawer Transactions
+  async createCashDrawerTransaction(insertTransaction: InsertCashDrawerTransaction): Promise<CashDrawerTransaction> {
+    const [transaction] = await db.insert(cashDrawerTransactions).values(insertTransaction).returning();
+    return transaction;
+  }
+
+  async getCashDrawerTransactions(drawerId: string): Promise<CashDrawerTransaction[]> {
+    return await db
+      .select()
+      .from(cashDrawerTransactions)
+      .where(eq(cashDrawerTransactions.drawerId, drawerId))
+      .orderBy(desc(cashDrawerTransactions.createdAt));
+  }
+
+  async updateDrawerExpectedCash(drawerId: string, amount: string): Promise<void> {
+    await db
+      .update(cashDrawers)
+      .set({ expectedCash: amount })
+      .where(eq(cashDrawers.id, drawerId));
   }
 }
 
