@@ -802,7 +802,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const method = req.query.method === "gross" ? "gross" : "net";
 
       const tickets = await storage.getTicketsByDateRange(tenantId, from, to);
-      const materials = await storage.getAllMaterials(tenantId);
+      const materials = await storage.getMaterials(tenantId);
       
       const materialTotals = new Map();
       
@@ -811,7 +811,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         
         const ticketLines = await storage.getTicketLines(ticket.id);
         for (const line of ticketLines) {
-          const material = materials.find(m => m.id === line.materialId);
+          const material = materials.find((m: any) => m.id === line.materialId);
           if (!material) continue;
           
           const key = material.code;

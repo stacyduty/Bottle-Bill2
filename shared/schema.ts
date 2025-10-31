@@ -48,6 +48,7 @@ export const auditCategory = pgEnum("audit_category", [
   "material_update",
   "shipment_create",
   "user_action",
+  "location_action",
   "drawer_open",
   "drawer_close"
 ]);
