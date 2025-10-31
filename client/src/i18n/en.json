@@ -1,0 +1,131 @@
+{
+  "app": {
+    "title": "BottleBill.app",
+    "subtitle": "Recycling Center Management"
+  },
+  "auth": {
+    "login": "Login",
+    "username": "Username",
+    "password": "Password",
+    "signIn": "Sign In",
+    "welcome": "Welcome back",
+    "selectRole": "Select your role to continue"
+  },
+  "roles": {
+    "saas_admin": "SaaS Admin",
+    "rc_owner": "RC Owner",
+    "rc_manager": "RC Manager",
+    "rc_buyer": "RC Buyer",
+    "rc_cashier": "RC Cashier"
+  },
+  "nav": {
+    "dashboard": "Dashboard",
+    "buyer": "Buyer Station",
+    "cashier": "Cashier Terminal",
+    "materials": "Materials Catalog",
+    "reports": "Reports",
+    "audit": "Audit Prep",
+    "help": "Help"
+  },
+  "buyer": {
+    "title": "Buyer Station",
+    "scanId": "Scan CA ID",
+    "scanIdBtn": "Scan Driver License",
+    "customer": "Customer Information",
+    "addMaterial": "Add Material",
+    "grossWeight": "Gross Weight (lbs)",
+    "tareWeight": "Tare Weight (lbs)",
+    "netWeight": "Net Weight (lbs)",
+    "locked": "Locked",
+    "smallContainers": "Small Containers",
+    "largeContainers": "Large Containers",
+    "signature": "Customer Signature",
+    "signHere": "Sign here",
+    "clear": "Clear",
+    "parkTicket": "PARK TICKET",
+    "ticketParked": "Ticket parked successfully",
+    "selectMaterial": "Select Material"
+  },
+  "cashier": {
+    "title": "Cashier Terminal",
+    "parkedTickets": "Parked Tickets",
+    "noParked": "No parked tickets",
+    "viewDetails": "View Details",
+    "verifySignature": "Verify Signature",
+    "paymentMethod": "Payment Method",
+    "cash": "Cash",
+    "check": "Check",
+    "checkNumber": "Check Number",
+    "completePayment": "COMPLETE PAYMENT",
+    "void": "Void Ticket",
+    "voidReason": "Void Reason",
+    "managerPin": "Manager PIN",
+    "confirmVoid": "Confirm Void",
+    "ticketCompleted": "Payment completed",
+    "ticketVoided": "Ticket voided"
+  },
+  "materials": {
+    "title": "Materials Catalog",
+    "addMaterial": "Add Material",
+    "editMaterial": "Edit Material",
+    "code": "Code",
+    "name": "Name",
+    "rate": "Rate ($/lb)",
+    "basis": "Basis",
+    "smallCrv": "Small CRV",
+    "largeCrv": "Large CRV",
+    "active": "Active",
+    "save": "Save",
+    "cancel": "Cancel"
+  },
+  "reports": {
+    "title": "Reports",
+    "dr6": "DR-6 Report",
+    "dr14": "DR-14 Report",
+    "receiptLog": "Receipt Log",
+    "dailyShipping": "Daily Shipping",
+    "pickupDetail": "Pickup Detail",
+    "shippingReport": "Shipping Report",
+    "exportAll": "Export Audit Packet",
+    "dateRange": "Date Range",
+    "from": "From",
+    "to": "To",
+    "generate": "Generate",
+    "download": "Download PDF",
+    "email": "Email Report"
+  },
+  "audit": {
+    "title": "Audit Preparation",
+    "auditReady": "Audit Ready",
+    "exportPacket": "Export Audit Packet",
+    "selectReports": "Select Reports to Export",
+    "aiHelp": "AI Audit Assistant",
+    "askQuestion": "Ask about audit process...",
+    "send": "Send"
+  },
+  "dashboard": {
+    "title": "Dashboard",
+    "todayTotal": "Today's Total",
+    "ticketsToday": "Tickets Today",
+    "parkedTickets": "Parked",
+    "completedTickets": "Completed",
+    "recentActivity": "Recent Activity",
+    "quickActions": "Quick Actions"
+  },
+  "common": {
+    "loading": "Loading...",
+    "error": "Error",
+    "success": "Success",
+    "confirm": "Confirm",
+    "delete": "Delete",
+    "edit": "Edit",
+    "view": "View",
+    "search": "Search",
+    "filter": "Filter",
+    "export": "Export",
+    "print": "Print",
+    "offline": "Offline",
+    "syncing": "Syncing...",
+    "syncComplete": "Sync complete"
+  }
+}

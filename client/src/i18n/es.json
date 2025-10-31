@@ -1,0 +1,131 @@
+{
+  "app": {
+    "title": "BottleBill.app",
+    "subtitle": "Gestión de Centro de Reciclaje"
+  },
+  "auth": {
+    "login": "Iniciar Sesión",
+    "username": "Usuario",
+    "password": "Contraseña",
+    "signIn": "Entrar",
+    "welcome": "Bienvenido de vuelta",
+    "selectRole": "Seleccione su rol para continuar"
+  },
+  "roles": {
+    "saas_admin": "Admin SaaS",
+    "rc_owner": "Propietario RC",
+    "rc_manager": "Gerente RC",
+    "rc_buyer": "Comprador RC",
+    "rc_cashier": "Cajero RC"
+  },
+  "nav": {
+    "dashboard": "Panel",
+    "buyer": "Estación de Compra",
+    "cashier": "Terminal de Caja",
+    "materials": "Catálogo de Materiales",
+    "reports": "Reportes",
+    "audit": "Prep. Auditoría",
+    "help": "Ayuda"
+  },
+  "buyer": {
+    "title": "Estación de Compra",
+    "scanId": "Escanear ID de CA",
+    "scanIdBtn": "Escanear Licencia",
+    "customer": "Información del Cliente",
+    "addMaterial": "Agregar Material",
+    "grossWeight": "Peso Bruto (lbs)",
+    "tareWeight": "Peso Tara (lbs)",
+    "netWeight": "Peso Neto (lbs)",
+    "locked": "Bloqueado",
+    "smallContainers": "Contenedores Pequeños",
+    "largeContainers": "Contenedores Grandes",
+    "signature": "Firma del Cliente",
+    "signHere": "Firme aquí",
+    "clear": "Limpiar",
+    "parkTicket": "ESTACIONAR BOLETO",
+    "ticketParked": "Boleto estacionado exitosamente",
+    "selectMaterial": "Seleccionar Material"
+  },
+  "cashier": {
+    "title": "Terminal de Caja",
+    "parkedTickets": "Boletos Estacionados",
+    "noParked": "No hay boletos estacionados",
+    "viewDetails": "Ver Detalles",
+    "verifySignature": "Verificar Firma",
+    "paymentMethod": "Método de Pago",
+    "cash": "Efectivo",
+    "check": "Cheque",
+    "checkNumber": "Número de Cheque",
+    "completePayment": "COMPLETAR PAGO",
+    "void": "Anular Boleto",
+    "voidReason": "Razón de Anulación",
+    "managerPin": "PIN del Gerente",
+    "confirmVoid": "Confirmar Anulación",
+    "ticketCompleted": "Pago completado",
+    "ticketVoided": "Boleto anulado"
+  },
+  "materials": {
+    "title": "Catálogo de Materiales",
+    "addMaterial": "Agregar Material",
+    "editMaterial": "Editar Material",
+    "code": "Código",
+    "name": "Nombre",
+    "rate": "Tarifa ($/lb)",
+    "basis": "Base",
+    "smallCrv": "CRV Pequeño",
+    "largeCrv": "CRV Grande",
+    "active": "Activo",
+    "save": "Guardar",
+    "cancel": "Cancelar"
+  },
+  "reports": {
+    "title": "Reportes",
+    "dr6": "Reporte DR-6",
+    "dr14": "Reporte DR-14",
+    "receiptLog": "Registro de Recibos",
+    "dailyShipping": "Envío Diario",
+    "pickupDetail": "Detalle de Recogida",
+    "shippingReport": "Reporte de Envío",
+    "exportAll": "Exportar Paquete de Auditoría",
+    "dateRange": "Rango de Fechas",
+    "from": "Desde",
+    "to": "Hasta",
+    "generate": "Generar",
+    "download": "Descargar PDF",
+    "email": "Enviar Reporte"
+  },
+  "audit": {
+    "title": "Preparación de Auditoría",
+    "auditReady": "Auditoría Lista",
+    "exportPacket": "Exportar Paquete de Auditoría",
+    "selectReports": "Seleccionar Reportes para Exportar",
+    "aiHelp": "Asistente de Auditoría IA",
+    "askQuestion": "Preguntar sobre el proceso de auditoría...",
+    "send": "Enviar"
+  },
+  "dashboard": {
+    "title": "Panel",
+    "todayTotal": "Total de Hoy",
+    "ticketsToday": "Boletos Hoy",
+    "parkedTickets": "Estacionados",
+    "completedTickets": "Completados",
+    "recentActivity": "Actividad Reciente",
+    "quickActions": "Acciones Rápidas"
+  },
+  "common": {
+    "loading": "Cargando...",
+    "error": "Error",
+    "success": "Éxito",
+    "confirm": "Confirmar",
+    "delete": "Eliminar",
+    "edit": "Editar",
+    "view": "Ver",
+    "search": "Buscar",
+    "filter": "Filtrar",
+    "export": "Exportar",
+    "print": "Imprimir",
+    "offline": "Sin conexión",
+    "syncing": "Sincronizando...",
+    "syncComplete": "Sincronización completa"
+  }
+}

@@ -1,0 +1,123 @@
+import { Switch, Route, Redirect, useLocation } from "wouter";
+import { queryClient } from "./lib/queryClient";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { Toaster } from "@/components/ui/toaster";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { I18nProvider } from "@/lib/i18n";
+import { BottomNav } from "@/components/BottomNav";
+import { LanguageToggle } from "@/components/LanguageToggle";
+import { Button } from "@/components/ui/button";
+import { LogOut, Menu } from "lucide-react";
+import Login from "@/pages/Login";
+import Dashboard from "@/pages/Dashboard";
+import BuyerStation from "@/pages/BuyerStation";
+import CashierTerminal from "@/pages/CashierTerminal";
+import MaterialsCatalog from "@/pages/MaterialsCatalog";
+import Reports from "@/pages/Reports";
+import AuditPrep from "@/pages/AuditPrep";
+import NotFound from "@/pages/not-found";
+
+function AuthenticatedLayout({ children }: { children: React.ReactNode }) {
+  const [, setLocation] = useLocation();
+
+  const handleLogout = () => {
+    localStorage.removeItem("user");
+    setLocation("/login");
+  };
+
+  return (
+    <div className="min-h-screen flex flex-col">
+      {/* Top Header */}
+      <header className="sticky top-0 z-40 bg-card border-b-2 border-card-border">
+        <div className="flex items-center justify-between p-4">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 bg-primary rounded-lg flex items-center justify-center transform -rotate-12">
+              <span className="text-2xl">🐝</span>
+            </div>
+            <div className="hidden md:block">
+              <h1 className="text-xl font-black font-display text-primary">
+                BottleBill.app
+              </h1>
+              <p className="text-xs text-muted-foreground">RC Management</p>
+            </div>
+          </div>
+          <div className="flex items-center gap-3">
+            <LanguageToggle />
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={handleLogout}
+              className="hidden md:flex"
+              data-testid="button-logout"
+            >
+              <LogOut className="w-5 h-5" />
+            </Button>
+          </div>
+        </div>
+      </header>
+
+      {/* Main Content */}
+      <main className="flex-1 pb-20 md:pb-6">
+        {children}
+      </main>
+
+      {/* Bottom Navigation (Mobile) */}
+      <BottomNav />
+    </div>
+  );
+}
+
+function PrivateRoute({ component: Component, path }: { component: React.ComponentType; path: string }) {
+  const isAuthenticated = !!localStorage.getItem("user");
+
+  if (!isAuthenticated) {
+    return <Redirect to="/login" />;
+  }
+
+  return (
+    <Route path={path}>
+      <AuthenticatedLayout>
+        <Component />
+      </AuthenticatedLayout>
+    </Route>
+  );
+}
+
+function Router() {
+  const isAuthenticated = !!localStorage.getItem("user");
+
+  return (
+    <Switch>
+      <Route path="/login" component={Login} />
+      
+      {/* Redirect root to dashboard or login */}
+      <Route path="/">
+        {isAuthenticated ? <Redirect to="/dashboard" /> : <Redirect to="/login" />}
+      </Route>
+
+      <PrivateRoute path="/dashboard" component={Dashboard} />
+      <PrivateRoute path="/buyer" component={BuyerStation} />
+      <PrivateRoute path="/cashier" component={CashierTerminal} />
+      <PrivateRoute path="/materials" component={MaterialsCatalog} />
+      <PrivateRoute path="/reports" component={Reports} />
+      <PrivateRoute path="/audit" component={AuditPrep} />
+      
+      <Route component={NotFound} />
+    </Switch>
+  );
+}
+
+function App() {
+  return (
+    <QueryClientProvider client={queryClient}>
+      <I18nProvider>
+        <TooltipProvider>
+          <Toaster />
+          <Router />
+        </TooltipProvider>
+      </I18nProvider>
+    </QueryClientProvider>
+  );
+}
+
+export default App;

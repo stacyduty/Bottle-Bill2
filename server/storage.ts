@@ -1,0 +1,296 @@
+// Following blueprint:javascript_database integration
+import { db } from "./db";
+import { eq, and, desc, gte, lte, sql } from "drizzle-orm";
+import {
+  users,
+  tenants,
+  customers,
+  materials,
+  tickets,
+  ticketLines,
+  shipments,
+  auditTrail,
+  type User,
+  type InsertUser,
+  type Tenant,
+  type InsertTenant,
+  type Customer,
+  type InsertCustomer,
+  type Material,
+  type InsertMaterial,
+  type Ticket,
+  type InsertTicket,
+  type TicketLine,
+  type InsertTicketLine,
+  type Shipment,
+  type InsertShipment,
+  type AuditTrail,
+  type InsertAuditTrail,
+  type TicketWithDetails,
+} from "@shared/schema";
+
+export interface IStorage {
+  // Users
+  getUser(id: string): Promise<User | undefined>;
+  getUserByUsername(username: string): Promise<User | undefined>;
+  createUser(user: InsertUser): Promise<User>;
+  
+  // Customers
+  getCustomer(id: string): Promise<Customer | undefined>;
+  getCustomerByDL(dlNumber: string, tenantId: string): Promise<Customer | undefined>;
+  createCustomer(customer: InsertCustomer): Promise<Customer>;
+  updateCustomer(id: string, customer: Partial<Customer>): Promise<Customer | undefined>;
+  
+  // Materials
+  getMaterials(tenantId: string): Promise<Material[]>;
+  getMaterial(id: string): Promise<Material | undefined>;
+  createMaterial(material: InsertMaterial): Promise<Material>;
+  updateMaterial(id: string, material: Partial<Material>): Promise<Material | undefined>;
+  
+  // Tickets
+  getTicket(id: string): Promise<Ticket | undefined>;
+  getTicketWithDetails(id: string): Promise<TicketWithDetails | undefined>;
+  getTicketsByStatus(tenantId: string, status: string): Promise<TicketWithDetails[]>;
+  getTicketsByDateRange(tenantId: string, from: Date, to: Date): Promise<TicketWithDetails[]>;
+  createTicket(ticket: InsertTicket): Promise<Ticket>;
+  updateTicket(id: string, ticket: Partial<Ticket>): Promise<Ticket | undefined>;
+  getNextTicketNumber(tenantId: string): Promise<number>;
+  
+  // Ticket Lines
+  createTicketLine(line: InsertTicketLine): Promise<TicketLine>;
+  getTicketLines(ticketId: string): Promise<TicketLine[]>;
+  
+  // Shipments
+  getShipments(tenantId: string, from?: Date, to?: Date): Promise<Shipment[]>;
+  createShipment(shipment: InsertShipment): Promise<Shipment>;
+  
+  // Audit Trail
+  createAuditLog(log: InsertAuditTrail): Promise<AuditTrail>;
+  getAuditLogs(tenantId: string, from?: Date, to?: Date): Promise<AuditTrail[]>;
+}
+
+export class DatabaseStorage implements IStorage {
+  // Users
+  async getUser(id: string): Promise<User | undefined> {
+    const [user] = await db.select().from(users).where(eq(users.id, id));
+    return user || undefined;
+  }
+
+  async getUserByUsername(username: string): Promise<User | undefined> {
+    const [user] = await db.select().from(users).where(eq(users.username, username));
+    return user || undefined;
+  }
+
+  async createUser(insertUser: InsertUser): Promise<User> {
+    const [user] = await db.insert(users).values(insertUser).returning();
+    return user;
+  }
+
+  // Customers
+  async getCustomer(id: string): Promise<Customer | undefined> {
+    const [customer] = await db.select().from(customers).where(eq(customers.id, id));
+    return customer || undefined;
+  }
+
+  async getCustomerByDL(dlNumber: string, tenantId: string): Promise<Customer | undefined> {
+    const [customer] = await db
+      .select()
+      .from(customers)
+      .where(and(
+        eq(customers.driverLicenseNumber, dlNumber),
+        eq(customers.tenantId, tenantId)
+      ));
+    return customer || undefined;
+  }
+
+  async createCustomer(insertCustomer: InsertCustomer): Promise<Customer> {
+    const [customer] = await db.insert(customers).values(insertCustomer).returning();
+    return customer;
+  }
+
+  async updateCustomer(id: string, customerData: Partial<Customer>): Promise<Customer | undefined> {
+    const [customer] = await db
+      .update(customers)
+      .set({ ...customerData, lastVisit: new Date() })
+      .where(eq(customers.id, id))
+      .returning();
+    return customer || undefined;
+  }
+
+  // Materials
+  async getMaterials(tenantId: string): Promise<Material[]> {
+    return await db
+      .select()
+      .from(materials)
+      .where(and(
+        eq(materials.tenantId, tenantId),
+        eq(materials.isActive, true)
+      ));
+  }
+
+  async getMaterial(id: string): Promise<Material | undefined> {
+    const [material] = await db.select().from(materials).where(eq(materials.id, id));
+    return material || undefined;
+  }
+
+  async createMaterial(insertMaterial: InsertMaterial): Promise<Material> {
+    const [material] = await db.insert(materials).values(insertMaterial).returning();
+    return material;
+  }
+
+  async updateMaterial(id: string, materialData: Partial<Material>): Promise<Material | undefined> {
+    const [material] = await db
+      .update(materials)
+      .set({ ...materialData, updatedAt: new Date() })
+      .where(eq(materials.id, id))
+      .returning();
+    return material || undefined;
+  }
+
+  // Tickets
+  async getTicket(id: string): Promise<Ticket | undefined> {
+    const [ticket] = await db.select().from(tickets).where(eq(tickets.id, id));
+    return ticket || undefined;
+  }
+
+  async getTicketWithDetails(id: string): Promise<TicketWithDetails | undefined> {
+    const result = await db.query.tickets.findFirst({
+      where: eq(tickets.id, id),
+      with: {
+        customer: true,
+        buyer: true,
+        cashier: true,
+        lines: {
+          with: {
+            material: true,
+          },
+        },
+      },
+    });
+    return result as TicketWithDetails | undefined;
+  }
+
+  async getTicketsByStatus(tenantId: string, status: string): Promise<TicketWithDetails[]> {
+    const result = await db.query.tickets.findMany({
+      where: and(
+        eq(tickets.tenantId, tenantId),
+        eq(tickets.status, status as any)
+      ),
+      with: {
+        customer: true,
+        buyer: true,
+        cashier: true,
+        lines: {
+          with: {
+            material: true,
+          },
+        },
+      },
+      orderBy: desc(tickets.createdAt),
+    });
+    return result as TicketWithDetails[];
+  }
+
+  async getTicketsByDateRange(tenantId: string, from: Date, to: Date): Promise<TicketWithDetails[]> {
+    const result = await db.query.tickets.findMany({
+      where: and(
+        eq(tickets.tenantId, tenantId),
+        gte(tickets.createdAt, from),
+        lte(tickets.createdAt, to)
+      ),
+      with: {
+        customer: true,
+        buyer: true,
+        cashier: true,
+        lines: {
+          with: {
+            material: true,
+          },
+        },
+      },
+      orderBy: desc(tickets.createdAt),
+    });
+    return result as TicketWithDetails[];
+  }
+
+  async createTicket(insertTicket: InsertTicket): Promise<Ticket> {
+    const ticketNumber = await this.getNextTicketNumber(insertTicket.tenantId);
+    const [ticket] = await db
+      .insert(tickets)
+      .values({ ...insertTicket, ticketNumber })
+      .returning();
+    return ticket;
+  }
+
+  async updateTicket(id: string, ticketData: Partial<Ticket>): Promise<Ticket | undefined> {
+    const [ticket] = await db
+      .update(tickets)
+      .set(ticketData)
+      .where(eq(tickets.id, id))
+      .returning();
+    return ticket || undefined;
+  }
+
+  async getNextTicketNumber(tenantId: string): Promise<number> {
+    const result = await db
+      .select({ max: sql<number>`COALESCE(MAX(${tickets.ticketNumber}), 189000)` })
+      .from(tickets)
+      .where(eq(tickets.tenantId, tenantId));
+    return (result[0]?.max || 189000) + 1;
+  }
+
+  // Ticket Lines
+  async createTicketLine(insertLine: InsertTicketLine): Promise<TicketLine> {
+    const [line] = await db.insert(ticketLines).values(insertLine).returning();
+    return line;
+  }
+
+  async getTicketLines(ticketId: string): Promise<TicketLine[]> {
+    return await db
+      .select()
+      .from(ticketLines)
+      .where(eq(ticketLines.ticketId, ticketId));
+  }
+
+  // Shipments
+  async getShipments(tenantId: string, from?: Date, to?: Date): Promise<Shipment[]> {
+    let query = db.select().from(shipments).where(eq(shipments.tenantId, tenantId));
+    
+    if (from && to) {
+      query = query.where(and(
+        eq(shipments.tenantId, tenantId),
+        gte(shipments.shipmentDate, from),
+        lte(shipments.shipmentDate, to)
+      )) as any;
+    }
+    
+    return await query.orderBy(desc(shipments.shipmentDate));
+  }
+
+  async createShipment(insertShipment: InsertShipment): Promise<Shipment> {
+    const [shipment] = await db.insert(shipments).values(insertShipment).returning();
+    return shipment;
+  }
+
+  // Audit Trail
+  async createAuditLog(insertLog: InsertAuditTrail): Promise<AuditTrail> {
+    const [log] = await db.insert(auditTrail).values(insertLog).returning();
+    return log;
+  }
+
+  async getAuditLogs(tenantId: string, from?: Date, to?: Date): Promise<AuditTrail[]> {
+    let query = db.select().from(auditTrail).where(eq(auditTrail.tenantId, tenantId));
+    
+    if (from && to) {
+      query = query.where(and(
+        eq(auditTrail.tenantId, tenantId),
+        gte(auditTrail.createdAt, from),
+        lte(auditTrail.createdAt, to)
+      )) as any;
+    }
+    
+    return await query.orderBy(desc(auditTrail.createdAt));
+  }
+}
+
+export const storage = new DatabaseStorage();

@@ -1,0 +1,447 @@
+import type { Express } from "express";
+import { createServer, type Server } from "http";
+import express from "express";
+import { storage } from "./storage";
+import { generateAuditResponse } from "./lib/openai";
+import { z } from "zod";
+import bcrypt from "bcrypt";
+
+// Validation schemas
+const loginSchema = z.object({
+  username: z.string().min(1),
+  password: z.string().min(1),
+});
+
+const customerSchema = z.object({
+  firstName: z.string(),
+  lastName: z.string(),
+  address: z.string().optional(),
+  city: z.string().optional(),
+  state: z.string().optional(),
+  zip: z.string().optional(),
+  phone: z.string().optional(),
+  email: z.string().email().optional(),
+  driverLicenseNumber: z.string().optional(),
+  driverLicenseState: z.string().optional(),
+  driverLicenseImage: z.string().optional(),
+});
+
+const materialSchema = z.object({
+  code: z.string(),
+  name: z.string(),
+  rate: z.string(),
+  basis: z.enum(["SW", "SC", "SP"]),
+  smallContainerCrv: z.string().optional(),
+  largeContainerCrv: z.string().optional(),
+});
+
+const ticketLineSchema = z.object({
+  materialId: z.string(),
+  grossWeight: z.string(),
+  tareWeight: z.string(),
+  netWeight: z.string(),
+  smallContainers: z.number().optional(),
+  largeContainers: z.number().optional(),
+  scrapAmount: z.string(),
+  containerAmount: z.string(),
+  totalAmount: z.string(),
+});
+
+const ticketSchema = z.object({
+  customerId: z.string(),
+  buyerId: z.string(),
+  buyerSignature: z.string().optional(),
+  lines: z.array(ticketLineSchema),
+});
+
+const completePaymentSchema = z.object({
+  ticketId: z.string(),
+  cashierId: z.string(),
+  cashierSignature: z.string(),
+  paymentMethod: z.enum(["cash", "check"]),
+  paymentAmount: z.string(),
+  checkNumber: z.string().optional(),
+});
+
+const voidTicketSchema = z.object({
+  ticketId: z.string(),
+  voidedBy: z.string(),
+  voidReason: z.string(),
+  managerPin: z.string(),
+});
+
+export async function registerRoutes(app: Express): Promise<Server> {
+  // Middleware to get tenantId from user session
+  const getTenantId = (req: any) => {
+    // For MVP, use a default tenant
+    // In production, this would come from authenticated user session
+    return "default-tenant-id";
+  };
+
+  // Auth Routes
+  app.post("/api/auth/login", async (req, res) => {
+    try {
+      const { username, password } = loginSchema.parse(req.body);
+      
+      const user = await storage.getUserByUsername(username);
+      if (!user) {
+        return res.status(401).json({ error: "Invalid credentials" });
+      }
+
+      // Verify password with bcrypt
+      const isValidPassword = await bcrypt.compare(password, user.password);
+      if (!isValidPassword) {
+        return res.status(401).json({ error: "Invalid credentials" });
+      }
+      
+      res.json({
+        user: {
+          id: user.id,
+          username: user.username,
+          firstName: user.firstName,
+          lastName: user.lastName,
+          role: user.role,
+          tenantId: user.tenantId,
+        },
+      });
+    } catch (error) {
+      res.status(400).json({ error: "Invalid request" });
+    }
+  });
+
+  // Customer Routes
+  app.post("/api/customers", async (req, res) => {
+    try {
+      const customerData = customerSchema.parse(req.body);
+      const tenantId = getTenantId(req);
+
+      // Check if customer exists by driver license
+      if (customerData.driverLicenseNumber) {
+        const existing = await storage.getCustomerByDL(
+          customerData.driverLicenseNumber,
+          tenantId
+        );
+        if (existing) {
+          // Update last visit
+          const updated = await storage.updateCustomer(existing.id, {});
+          return res.json(updated);
+        }
+      }
+
+      const customer = await storage.createCustomer({
+        ...customerData,
+        tenantId,
+      });
+      res.json(customer);
+    } catch (error) {
+      res.status(400).json({ error: "Invalid request" });
+    }
+  });
+
+  app.get("/api/customers/:id", async (req, res) => {
+    try {
+      const customer = await storage.getCustomer(req.params.id);
+      if (!customer) {
+        return res.status(404).json({ error: "Customer not found" });
+      }
+      res.json(customer);
+    } catch (error) {
+      res.status(500).json({ error: "Server error" });
+    }
+  });
+
+  // Material Routes
+  app.get("/api/materials", async (req, res) => {
+    try {
+      const tenantId = getTenantId(req);
+      const materials = await storage.getMaterials(tenantId);
+      res.json(materials);
+    } catch (error) {
+      res.status(500).json({ error: "Server error" });
+    }
+  });
+
+  app.post("/api/materials", async (req, res) => {
+    try {
+      const materialData = materialSchema.parse(req.body);
+      const tenantId = getTenantId(req);
+
+      const material = await storage.createMaterial({
+        ...materialData,
+        tenantId,
+      });
+      
+      // Audit log
+      await storage.createAuditLog({
+        tenantId,
+        userId: req.body.userId || "system",
+        category: "material_update",
+        action: "Material created",
+        entityType: "material",
+        entityId: material.id,
+        details: JSON.stringify({ code: material.code, rate: material.rate }),
+      });
+      
+      res.json(material);
+    } catch (error) {
+      res.status(400).json({ error: "Invalid request" });
+    }
+  });
+
+  app.patch("/api/materials/:id", async (req, res) => {
+    try {
+      const materialData = materialSchema.partial().parse(req.body);
+      const material = await storage.updateMaterial(req.params.id, materialData);
+      
+      if (!material) {
+        return res.status(404).json({ error: "Material not found" });
+      }
+
+      // Audit log
+      const tenantId = getTenantId(req);
+      await storage.createAuditLog({
+        tenantId,
+        userId: req.body.userId || "system",
+        category: "material_update",
+        action: "Material updated",
+        entityType: "material",
+        entityId: material.id,
+        details: JSON.stringify(materialData),
+      });
+      
+      res.json(material);
+    } catch (error) {
+      res.status(400).json({ error: "Invalid request" });
+    }
+  });
+
+  // Ticket Routes
+  app.get("/api/tickets/parked", async (req, res) => {
+    try {
+      const tenantId = getTenantId(req);
+      const tickets = await storage.getTicketsByStatus(tenantId, "parked");
+      res.json(tickets);
+    } catch (error) {
+      res.status(500).json({ error: "Server error" });
+    }
+  });
+
+  app.get("/api/tickets/:id", async (req, res) => {
+    try {
+      const ticket = await storage.getTicketWithDetails(req.params.id);
+      if (!ticket) {
+        return res.status(404).json({ error: "Ticket not found" });
+      }
+      res.json(ticket);
+    } catch (error) {
+      res.status(500).json({ error: "Server error" });
+    }
+  });
+
+  app.post("/api/tickets/park", async (req, res) => {
+    try {
+      const ticketData = ticketSchema.parse(req.body);
+      const tenantId = getTenantId(req);
+
+      // Calculate total payment amount
+      const totalAmount = ticketData.lines.reduce(
+        (sum, line) => sum + parseFloat(line.totalAmount),
+        0
+      );
+
+      // Create ticket
+      const ticket = await storage.createTicket({
+        tenantId,
+        customerId: ticketData.customerId,
+        buyerId: ticketData.buyerId,
+        buyerSignature: ticketData.buyerSignature,
+        status: "parked",
+        paymentAmount: totalAmount.toFixed(2),
+      });
+
+      // Create ticket lines
+      for (const lineData of ticketData.lines) {
+        await storage.createTicketLine({
+          ticketId: ticket.id,
+          ...lineData,
+        });
+      }
+
+      // Audit log
+      await storage.createAuditLog({
+        tenantId,
+        userId: ticketData.buyerId,
+        category: "ticket_park",
+        action: "Ticket parked",
+        entityType: "ticket",
+        entityId: ticket.id,
+        details: JSON.stringify({
+          ticketNumber: ticket.ticketNumber,
+          amount: totalAmount.toFixed(2),
+          linesCount: ticketData.lines.length,
+        }),
+      });
+
+      const fullTicket = await storage.getTicketWithDetails(ticket.id);
+      res.json(fullTicket);
+    } catch (error) {
+      console.error("Error parking ticket:", error);
+      res.status(400).json({ error: "Invalid request" });
+    }
+  });
+
+  app.post("/api/tickets/complete", async (req, res) => {
+    try {
+      const paymentData = completePaymentSchema.parse(req.body);
+      const tenantId = getTenantId(req);
+
+      const ticket = await storage.updateTicket(paymentData.ticketId, {
+        cashierId: paymentData.cashierId,
+        cashierSignature: paymentData.cashierSignature,
+        paymentMethod: paymentData.paymentMethod,
+        paymentAmount: paymentData.paymentAmount,
+        checkNumber: paymentData.checkNumber,
+        status: "completed",
+        completedAt: new Date(),
+      });
+
+      if (!ticket) {
+        return res.status(404).json({ error: "Ticket not found" });
+      }
+
+      // Audit log
+      await storage.createAuditLog({
+        tenantId,
+        userId: paymentData.cashierId,
+        category: "ticket_pay",
+        action: "Payment completed",
+        entityType: "ticket",
+        entityId: ticket.id,
+        details: JSON.stringify({
+          ticketNumber: ticket.ticketNumber,
+          amount: paymentData.paymentAmount,
+          method: paymentData.paymentMethod,
+        }),
+      });
+
+      const fullTicket = await storage.getTicketWithDetails(ticket.id);
+      res.json(fullTicket);
+    } catch (error) {
+      res.status(400).json({ error: "Invalid request" });
+    }
+  });
+
+  app.post("/api/tickets/void", async (req, res) => {
+    try {
+      const voidData = voidTicketSchema.parse(req.body);
+      const tenantId = getTenantId(req);
+
+      // Verify manager PIN (in production, check against user's stored PIN)
+      if (voidData.managerPin !== "1234") {
+        return res.status(403).json({ error: "Invalid manager PIN" });
+      }
+
+      const ticket = await storage.updateTicket(voidData.ticketId, {
+        status: "voided",
+        voidReason: voidData.voidReason,
+        voidedBy: voidData.voidedBy,
+        voidedAt: new Date(),
+      });
+
+      if (!ticket) {
+        return res.status(404).json({ error: "Ticket not found" });
+      }
+
+      // Audit log
+      await storage.createAuditLog({
+        tenantId,
+        userId: voidData.voidedBy,
+        category: "ticket_void",
+        action: "Ticket voided",
+        entityType: "ticket",
+        entityId: ticket.id,
+        details: JSON.stringify({
+          ticketNumber: ticket.ticketNumber,
+          reason: voidData.voidReason,
+        }),
+      });
+
+      const fullTicket = await storage.getTicketWithDetails(ticket.id);
+      res.json(fullTicket);
+    } catch (error) {
+      res.status(400).json({ error: "Invalid request" });
+    }
+  });
+
+  // Report Routes
+  app.get("/api/reports/tickets", async (req, res) => {
+    try {
+      const tenantId = getTenantId(req);
+      const from = req.query.from ? new Date(req.query.from as string) : new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+      const to = req.query.to ? new Date(req.query.to as string) : new Date();
+
+      const tickets = await storage.getTicketsByDateRange(tenantId, from, to);
+      res.json(tickets);
+    } catch (error) {
+      res.status(500).json({ error: "Server error" });
+    }
+  });
+
+  app.get("/api/reports/audit-logs", async (req, res) => {
+    try {
+      const tenantId = getTenantId(req);
+      const from = req.query.from ? new Date(req.query.from as string) : new Date(Date.now() - 365 * 24 * 60 * 60 * 1000);
+      const to = req.query.to ? new Date(req.query.to as string) : new Date();
+
+      const logs = await storage.getAuditLogs(tenantId, from, to);
+      res.json(logs);
+    } catch (error) {
+      res.status(500).json({ error: "Server error" });
+    }
+  });
+
+  // AI Chatbot Route
+  app.post("/api/chatbot", async (req, res) => {
+    try {
+      const { message } = req.body;
+      if (!message || typeof message !== "string") {
+        return res.status(400).json({ error: "Message is required" });
+      }
+
+      const response = await generateAuditResponse(message);
+      res.json({ response });
+    } catch (error) {
+      console.error("Chatbot error:", error);
+      res.status(500).json({ error: "Failed to generate response" });
+    }
+  });
+
+  // Dashboard Stats
+  app.get("/api/dashboard/stats", async (req, res) => {
+    try {
+      const tenantId = getTenantId(req);
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      const tomorrow = new Date(today);
+      tomorrow.setDate(tomorrow.getDate() + 1);
+
+      const todayTickets = await storage.getTicketsByDateRange(tenantId, today, tomorrow);
+      const parkedTickets = await storage.getTicketsByStatus(tenantId, "parked");
+      
+      const completedToday = todayTickets.filter(t => t.status === "completed");
+      const totalToday = completedToday.reduce((sum, t) => sum + parseFloat(t.paymentAmount || "0"), 0);
+
+      res.json({
+        todayTotal: totalToday.toFixed(2),
+        ticketsToday: todayTickets.length,
+        parkedTickets: parkedTickets.length,
+        completedTickets: completedToday.length,
+      });
+    } catch (error) {
+      res.status(500).json({ error: "Server error" });
+    }
+  });
+
+  const httpServer = createServer(app);
+  return httpServer;
+}
