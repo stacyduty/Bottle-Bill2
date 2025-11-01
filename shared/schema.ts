@@ -358,6 +358,47 @@ export const printerSettings = pgTable("printer_settings", {
   userIdx: index("printer_settings_user_idx").on(table.userId),
 }));
 
+export const paymentTransactions = pgTable("payment_transactions", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  tenantId: varchar("tenant_id").references(() => tenants.id).notNull(),
+  ticketId: varchar("ticket_id").references(() => tickets.id).notNull(),
+  paymentMethod: paymentMethod("payment_method").notNull(),
+  amount: decimal("amount", { precision: 10, scale: 2 }).notNull(),
+  paypalPayoutId: text("paypal_payout_id"), // PayPal batch payout item ID
+  paypalPayoutBatchId: text("paypal_payout_batch_id"), // PayPal batch ID
+  paypalFee: decimal("paypal_fee", { precision: 10, scale: 2 }).default("0.25"), // Always $0.25 for US domestic
+  paypalRecipientEmail: text("paypal_recipient_email"),
+  venmoUsername: text("venmo_username"),
+  venmoConfirmedBy: varchar("venmo_confirmed_by").references(() => users.id), // User who manually confirmed Venmo payment
+  status: text("status").notNull().default("pending"), // pending, completed, failed, refunded
+  errorMessage: text("error_message"),
+  createdBy: varchar("created_by").references(() => users.id).notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  completedAt: timestamp("completed_at"),
+}, (table) => ({
+  tenantIdx: index("payment_transactions_tenant_idx").on(table.tenantId),
+  ticketIdx: index("payment_transactions_ticket_idx").on(table.ticketId),
+  statusIdx: index("payment_transactions_status_idx").on(table.status),
+  createdIdx: index("payment_transactions_created_idx").on(table.createdAt),
+}));
+
+export const stripeUsageCharges = pgTable("stripe_usage_charges", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  tenantId: varchar("tenant_id").references(() => tenants.id).notNull(),
+  chargeDate: timestamp("charge_date").notNull(), // Date of the daily charge
+  payoutCount: integer("payout_count").notNull().default(0), // Number of PayPal payouts that day
+  totalFee: decimal("total_fee", { precision: 10, scale: 2 }).notNull(), // $0.10 * payoutCount
+  stripeChargeId: text("stripe_charge_id"), // Stripe charge/invoice ID
+  status: text("status").notNull().default("pending"), // pending, charged, failed
+  errorMessage: text("error_message"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  processedAt: timestamp("processed_at"),
+}, (table) => ({
+  tenantIdx: index("stripe_usage_charges_tenant_idx").on(table.tenantId),
+  chargeDateIdx: index("stripe_usage_charges_charge_date_idx").on(table.chargeDate),
+  statusIdx: index("stripe_usage_charges_status_idx").on(table.status),
+}));
+
 // Relations
 export const tenantsRelations = relations(tenants, ({ many }) => ({
   users: many(users),
@@ -561,6 +602,8 @@ export const insertTimeCardSchema = createInsertSchema(timeCards).omit({ id: tru
 export const insertLocationSchema = createInsertSchema(locations).omit({ id: true, createdAt: true });
 export const insertPaymentSettingsSchema = createInsertSchema(paymentSettings).omit({ id: true, createdAt: true, updatedAt: true });
 export const insertPrinterSettingsSchema = createInsertSchema(printerSettings).omit({ id: true, createdAt: true, updatedAt: true, lastPrintedAt: true });
+export const insertPaymentTransactionSchema = createInsertSchema(paymentTransactions).omit({ id: true, createdAt: true, completedAt: true });
+export const insertStripeUsageChargeSchema = createInsertSchema(stripeUsageCharges).omit({ id: true, createdAt: true, processedAt: true });
 
 // Admin-specific schemas for user/location management
 export const insertUserAdminSchema = z.object({
@@ -653,6 +696,12 @@ export type InsertPaymentSettings = z.infer<typeof insertPaymentSettingsSchema>;
 
 export type PrinterSettings = typeof printerSettings.$inferSelect;
 export type InsertPrinterSettings = z.infer<typeof insertPrinterSettingsSchema>;
+
+export type PaymentTransaction = typeof paymentTransactions.$inferSelect;
+export type InsertPaymentTransaction = z.infer<typeof insertPaymentTransactionSchema>;
+
+export type StripeUsageCharge = typeof stripeUsageCharges.$inferSelect;
+export type InsertStripeUsageCharge = z.infer<typeof insertStripeUsageChargeSchema>;
 
 // Extended types for frontend use
 export type TicketWithDetails = Ticket & {
